@@ -34,6 +34,7 @@ pub mod templates;
 pub mod update;
 pub mod theme;
 pub mod avalonia;
+pub mod razor;
 pub mod watch;
 pub mod winforms;
 pub mod workspace;

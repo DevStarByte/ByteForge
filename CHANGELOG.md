@@ -3,6 +3,21 @@
 What changed in each version of ByteForge. Versions before 1.0 are betas, published as pre-releases
 on the [Releases](https://github.com/DevStarByte/ByteForge/releases) page.
 
+## 1.10.0
+
+- A Razor preview: Ctrl+Shift+V (or the eye button on the tab, or "Razor: Open Preview to the Side") on a `.razor`
+  component shows the page the way a browser lays it out, drawn by ByteForge without building or running the app.
+  It uses the app's stylesheets (the ones its `index.html` or `App.razor` links, Bootstrap and app.css from
+  wwwroot) and each component's scoped `.razor.css`, with selectors, the cascade, custom properties and
+  `var()`, `calc()`, flexbox, simple grids and media queries. The page sits in its layout (`MainLayout`, switched
+  off in the toolbar), at the pane's width or at 1280, 768 or 390 pixels. The project's components are drawn in
+  place with their parameters and child content (`@ChildContent`, `@Body`, named fragments); `EditForm`, the
+  `Input*` components and `NavLink` as the HTML they render; library components as a labeled box. Fields with
+  literal values in `@code` fill in the expressions that use them; others show as code. `@if`, `else` and
+  `@foreach` blocks are outlined and labeled (the toolbar turns that off). The page follows the editors as you
+  type, also in the components it uses. A click on an element puts the source's caret on it, a double click goes
+  there.
+
 ## 1.9.1
 
 - A setting changed in ByteForge could briefly snap back: when the settings file was reloaded while a new

@@ -264,6 +264,10 @@ impl Workbench {
             self.open_file(source, None, window, cx);
             return;
         }
+        // Razor components have a preview of their own.
+        if matches!(self.tabs[ix].page, Some(Page::Razor(_))) || self.tabs[ix].path.as_deref().is_some_and(super::razor::is_razor) {
+            return self.open_razor_preview(side, window, cx);
+        }
         let Some(path) = self.tabs[ix].path.clone().filter(|p| is_markdown(p)) else {
             self.log("Markdown Preview: the current file isn't a Markdown file (.md).");
             return;

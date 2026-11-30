@@ -122,6 +122,7 @@ impl Workbench {
         match page {
             Some(Page::Module(id)) => self.render_module_page(&id, cx).into_any_element(),
             Some(Page::Markdown(path)) => self.render_markdown_page(&path, cx).into_any_element(),
+            Some(Page::Razor(path)) => self.render_razor_page(&path, cx).into_any_element(),
             Some(Page::Diff(diff)) => diff.into_any_element(),
             Some(Page::Settings) => self.render_settings_page(cx).into_any_element(),
             Some(Page::Shortcuts) => self.render_shortcuts_page(cx).into_any_element(),
@@ -138,7 +139,7 @@ impl Workbench {
         let t = Theme::global(cx);
         let indicator_bottom = t.layout.tab_indicator_bottom;
         let active = self.visible[group];
-        let markdown_source = active.and_then(|i| self.tabs.get(i)).is_some_and(|t| t.is_document() && t.path.as_deref().is_some_and(preview::is_markdown));
+        let markdown_source = active.and_then(|i| self.tabs.get(i)).is_some_and(|t| t.is_document() && t.path.as_deref().is_some_and(|p| preview::is_markdown(p) || razor::is_razor(p)));
         let form_source = active.and_then(|i| self.tabs.get(i)).filter(|t| t.is_document()).and_then(|t| t.path.clone()).is_some_and(|p| self.is_designable(&p));
         let drop_color = t.c("focusBorder");
         let group_ix = group;

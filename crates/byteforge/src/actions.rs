@@ -13,7 +13,7 @@ actions!(
         ToggleLineEnding, ReloadCSharp, InstallRoslyn, ShowSourceControl, GitRefresh, GitCommit, GitStageAll, GitUnstageAll, GitPull, GitPush,
         GitFetch, GitSync, GitCheckout, GitCreateBranch, GitInit, GitOpenChanges, ShowDebug, ShowDebugConsole, FormatDocument,
         FormatDocumentWith, GoToSymbolInEditor, GoToSymbolInWorkspace, SplitEditor, FocusFirstGroup, FocusSecondGroup,
-        MarkdownOpenPreview, MarkdownOpenPreviewToSide, OpenInOtherGroup, GoBack, GoForward
+        MarkdownOpenPreview, MarkdownOpenPreviewToSide, RazorOpenPreview, RazorOpenPreviewToSide, OpenInOtherGroup, GoBack, GoForward
     ]
 );
 
@@ -361,6 +361,8 @@ fn builtin() -> Vec<Builtin> {
         ("view.focusSecondGroup", "Focus Second Editor Group", "View", Box::new(FocusSecondGroup), Some("ctrl-2")),
         ("markdown.openPreview", "Open Preview", "Markdown", Box::new(MarkdownOpenPreview), Some("ctrl-shift-v")),
         ("markdown.openPreviewToSide", "Open Preview to the Side", "Markdown", Box::new(MarkdownOpenPreviewToSide), None),
+        ("razor.openPreview", "Open Preview", "Razor", Box::new(RazorOpenPreview), None),
+        ("razor.openPreviewToSide", "Open Preview to the Side", "Razor", Box::new(RazorOpenPreviewToSide), None),
         ("winforms.viewDesigner", "View Designer", "Windows Forms", Box::new(ViewDesigner), Some("shift-f7")),
         ("winforms.viewCode", "View Code", "Windows Forms", Box::new(ViewCode), None),
         ("theme.select", "Color Theme", "Preferences", Box::new(SelectTheme), Some("ctrl-k")),

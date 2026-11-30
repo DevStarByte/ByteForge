@@ -14,6 +14,7 @@ mod form_designer;
 mod layout;
 mod markdown;
 mod markdown_preview;
+mod razor_preview;
 mod menu;
 mod merge_view;
 mod resx_view;

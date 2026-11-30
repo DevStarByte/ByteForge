@@ -76,6 +76,13 @@ live, and modules written in any language can extend it.
   the arrow keys, copy and paste them as XAML, set properties and hook events (double-click a control: its handler
   in the `.axaml.cs`). Every change is a small edit of the XAML, comments and formatting kept, and typing in the
   XAML shows in the designer at once (the code's caret selects the element it is on)
+- **Razor preview:** Ctrl+Shift+V (or the eye button on the tab) on a `.razor` component shows the page as a
+  browser would draw it, next to its source or in its place, with the app's own stylesheets (Bootstrap and app.css
+  from wwwroot, each component's `.razor.css`), inside its layout (`MainLayout` with its nav menu) or alone, at
+  the pane's width or at 1280, 768 or 390 pixels (media queries follow). Components of the project are drawn in
+  place with the parameters and child content they get; `@code` fields with literal values fill in their
+  expressions; `@if` / `@foreach` blocks are outlined and labeled (or not). The page follows the editors as you
+  type; a click on an element puts the caret on it in the source, a double click goes there
 - **Resource editor:** `.resx` files as one table per resource, a column per language: edit in place, add and
   remove keys everywhere at once, missing translations marked and in Problems
 - **Solution and NuGet:** a Solution view with the projects of the `.sln`/`.slnx`, their packages and project
@@ -220,6 +227,11 @@ themes and modules in that folder (to try a theme or a build without touching yo
   are set up in code (not in the `.resx` files).
 - The Avalonia designer draws controls itself, in the Fluent theme's sizes and colors: styles, resources, control
   templates and bindings aren't applied (a binding shows as written), and custom controls show as a named box.
+- The Razor preview draws the page itself, without running the app: no JavaScript, and an expression shows its
+  value only when it comes from a literal (`int count = 0;`, a parameter given as text); others show as code. Each
+  branch of an `@if` and a single pass of a `@foreach` are drawn. Components from libraries show as a labeled
+  box around their content; the CSS covers what Bootstrap-style pages use (selectors, the cascade, custom
+  properties, flexbox, simple grids, media queries), not positioning, transforms or `::before` content.
 - Windows downloads aren't code-signed yet and the macOS app isn't notarized (see [Install](#install)).
 - Very large solutions take a while before diagnostics appear.
 

@@ -23,6 +23,7 @@ mod palette;
 mod panel;
 mod plugins;
 mod preview;
+mod razor;
 mod profiler;
 mod references;
 mod resx;
@@ -102,6 +103,8 @@ enum Page {
     Module(String),
     /// A live preview of this Markdown file.
     Markdown(PathBuf),
+    /// A live preview of this Razor component, drawn like a browser would.
+    Razor(PathBuf),
     /// A diff editor (the tab's editor is its new side).
     Diff(Entity<crate::diff_view::DiffView>),
     /// The settings screen.
@@ -436,6 +439,8 @@ pub struct Workbench {
     designable: HashMap<PathBuf, bool>,
     /// The Markdown preview of each previewed file (its scroll position and selection survive tab switches).
     md_views: HashMap<PathBuf, Entity<preview::MarkdownView>>,
+    /// The Razor preview of each previewed component.
+    razor_views: HashMap<PathBuf, Entity<razor::RazorView>>,
     plugin_tx: Option<flume::Sender<PluginMessage>>,
     formatters: Vec<Formatter>,
     format_requests: HashMap<u64, PendingFormat>,
@@ -729,6 +734,7 @@ impl Workbench {
             md_cache: HashMap::new(),
             designable: HashMap::new(),
             md_views: HashMap::new(),
+            razor_views: HashMap::new(),
             plugin_tx: None,
             formatters: Vec::new(),
             format_requests: HashMap::new(),
