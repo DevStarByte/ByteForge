@@ -84,16 +84,28 @@ pub fn layout<'a>(commits: impl IntoIterator<Item = (&'a str, &'a [String])>) ->
         // The parents: the first continues the commit's lane, the others branch off to their own.
         let mut bottom: Vec<Edge> = Vec::new();
         for (k, parent) in parents.iter().enumerate() {
-            let existing = lanes.iter().position(|l| l.as_ref().is_some_and(|l| &l.waits_for == parent));
+            // Of the lanes leading to the parent already, the nearest: a line joining it crosses the fewest.
+            let existing = lanes
+                .iter()
+                .enumerate()
+                .filter(|(_, l)| l.as_ref().is_some_and(|l| &l.waits_for == parent))
+                .min_by_key(|(i, _)| i.abs_diff(col))
+                .map(|(i, _)| i);
             match existing {
                 // The first parent is what a lane further right leads to as well (a branch that started from
                 // it): this lane goes on and that one comes over into it, so the main line keeps its
                 // column instead of wandering right.
-                Some(j) if k == 0 && col < j && lanes[col].is_none() => {
+                Some(j) if k == 0 && col < j && lanes[col].is_none() && parents.len() == 1 => {
                     let other = lanes[j].take().expect("existing lane");
                     lanes[col] = Some(Lane { waits_for: parent.clone(), color, child: row });
                     bottom.push(Edge { from: col, to: col, color, child: row });
                     bottom.push(Edge { from: j, to: col, color: other.color, child: other.child });
+                }
+                // A merge whose first parent a lane further right leads to: taking that lane over would cross
+                // the line to the merged branch, so the commit's lane goes on beside it and both end at the parent.
+                Some(j) if k == 0 && col < j && lanes[col].is_none() => {
+                    lanes[col] = Some(Lane { waits_for: parent.clone(), color, child: row });
+                    bottom.push(Edge { from: col, to: col, color, child: row });
                 }
                 Some(j) => {
                     let lane_color = lanes[j].as_ref().map_or(color, |l| l.color);
@@ -183,6 +195,24 @@ mod tests {
         assert!(rows[2].bottom.contains(&Edge { from: 1, to: 0, color: 1, child: 1 }), "e's line comes over: {:?}", rows[2].bottom);
         assert_eq!(rows[3].top.len(), 1);
         assert_eq!(rows[3].width, 1);
+    }
+
+    #[test]
+    fn a_merge_does_not_cross_the_lane_of_its_first_parent() {
+        // b (lane 1) and the merge m both lead to p; m also merges f. Taking b's lane over into m's would
+        // cross the line from m to f, so both lanes go on to p and f takes the next one.
+        //   t
+        //   |\
+        //   | b
+        //   m |
+        //   |\|
+        //   | f
+        let rows = graph(&[("t", &["m", "b"]), ("b", &["p"]), ("m", &["p", "f"]), ("f", &["p"]), ("p", &[])]);
+        assert_eq!(rows.iter().map(|r| r.col).collect::<Vec<_>>(), [0, 1, 0, 2, 0]);
+        assert!(rows[2].bottom.iter().all(|e| e.to >= e.from), "nothing comes over into m's lane: {:?}", rows[2].bottom);
+        // f joins b's lane, the nearest one leading to p.
+        assert!(rows[3].bottom.contains(&Edge { from: 2, to: 1, color: 2, child: 3 }), "{:?}", rows[3].bottom);
+        assert_eq!(rows[4].top.iter().filter(|e| e.to == 0).count(), 2);
     }
 
     #[test]

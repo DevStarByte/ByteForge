@@ -3,6 +3,12 @@
 What changed in each version of ByteForge. Versions before 1.0 are betas, published as pre-releases
 on the [Releases](https://github.com/DevStarByte/ByteForge/releases) page.
 
+## 1.10.1
+
+- The history graph no longer tangles at merges: when a merge's first parent was also where a branch further
+  right was heading, that branch's line was pulled across the line to the merged branch. Both lines now run
+  side by side to the parent, and a branch joins the nearest line leading to its parent.
+
 ## 1.10.0
 
 - A Razor preview: Ctrl+Shift+V (or the eye button on the tab, or "Razor: Open Preview to the Side") on a `.razor`
