@@ -115,8 +115,8 @@ struct Node {
 
 /// Width of a lane of the commit graph.
 const LANE: f32 = 11.0;
-/// Radius of the rounded corner where a line changing lanes turns.
-const CORNER: f32 = 5.0;
+/// How far a lane change's bezier handles reach toward the corner it rounds (0.55: a quarter ellipse).
+const ARC: f32 = 0.55;
 /// Lanes drawn at most (more are cut off at the right).
 const MAX_LANES: usize = 8;
 /// Where the graph starts in a row: the row's padding and the chevron.
@@ -195,21 +195,12 @@ impl GraphStyle {
                     if edge.from == edge.to {
                         path.line_to(end);
                     } else {
-                        // A lane change runs level at the dot's height and turns through a rounded corner into
-                        // the vertical part, so it crosses the lanes in between square instead of slanting
-                        // across them: down then across into the dot, or out of the dot across then down.
-                        let r = px(CORNER.min(h / 2.0).min(f32::from((end.x - start.x).abs())));
-                        let dir = if end.x > start.x { 1.0 } else { -1.0 };
-                        if *top {
-                            let corner = gpui::point(start.x, end.y);
-                            path.line_to(gpui::point(start.x, end.y - r));
-                            path.cubic_bezier_to(gpui::point(start.x + r * dir, end.y), corner, corner);
-                        } else {
-                            let corner = gpui::point(end.x, start.y);
-                            path.line_to(gpui::point(end.x - r * dir, start.y));
-                            path.cubic_bezier_to(gpui::point(end.x, start.y + r), corner, corner);
-                        }
-                        path.line_to(end);
+                        // A lane change is a quarter ellipse: level at the dot, upright at the row's edge. Each
+                        // line bends toward its own lane right from the dot, so lines sharing a dot fan out
+                        // instead of running on top of each other.
+                        let corner = if *top { gpui::point(start.x, end.y) } else { gpui::point(end.x, start.y) };
+                        let toward = |p: gpui::Point<gpui::Pixels>| gpui::point(p.x + (corner.x - p.x) * ARC, p.y + (corner.y - p.y) * ARC);
+                        path.cubic_bezier_to(end, toward(start), toward(end));
                     }
                     if let Ok(path) = path.build() {
                         window.paint_path(path, *color);
