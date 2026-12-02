@@ -3,6 +3,13 @@
 What changed in each version of ByteForge. Versions before 1.0 are betas, published as pre-releases
 on the [Releases](https://github.com/DevStarByte/ByteForge/releases) page.
 
+## 1.10.2
+
+- The history graph's lines no longer stop in the middle of a row: where a branch joined a line passing by,
+  that line's lower half was left out.
+- Lines changing lanes in the history graph now run level from a commit's dot and turn down through a
+  rounded corner, instead of slanting across the lanes in between.
+
 ## 1.10.1
 
 - The history graph no longer tangles at merges: when a merge's first parent was also where a branch further

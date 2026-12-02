@@ -121,10 +121,10 @@ pub fn layout<'a>(commits: impl IntoIterator<Item = (&'a str, &'a [String])>) ->
                 }
             }
         }
-        // The lanes passing by.
+        // The lanes passing by (the commit's own lines are in already; a lane a line joins goes on past it).
         for (i, l) in lanes.iter().enumerate() {
             if let Some(l) = l
-                && !bottom.iter().any(|e| e.to == i && e.child == row)
+                && l.child != row
             {
                 bottom.push(Edge { from: i, to: i, color: l.color, child: l.child });
             }
@@ -216,6 +216,18 @@ mod tests {
     }
 
     #[test]
+    fn a_lane_a_branch_joins_goes_on() {
+        // b (lane 1) waits for p; f (lane 2) joins b's lane on its way to p. Lane 1 goes on past f's row.
+        let rows = graph(&[("t", &["m", "b"]), ("b", &["p"]), ("m", &["p", "f"]), ("f", &["p"]), ("p", &[])]);
+        assert!(rows[3].bottom.contains(&Edge { from: 1, to: 1, color: 1, child: 1 }), "{:?}", rows[3].bottom);
+        // Every line leaving a row goes on in the next one.
+        for w in rows.windows(2) {
+            assert!(w[0].bottom.iter().all(|e| w[1].top.iter().any(|n| n.from == e.to)), "{w:?}");
+            assert!(w[1].top.iter().all(|n| w[0].bottom.iter().any(|e| e.to == n.from && e.color == n.color)), "{w:?}");
+        }
+    }
+
+    #[test]
     fn diverged_branches_and_freed_lanes() {
         // Local x and remote y both on top of a; then a straight line.
         let rows = graph(&[("x", &["a"]), ("y", &["a"]), ("a", &["z"]), ("z", &[])]);
@@ -233,3 +245,4 @@ mod tests {
         assert_eq!(rows[1].width, 2);
     }
 }
+
