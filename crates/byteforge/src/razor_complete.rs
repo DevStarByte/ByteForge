@@ -217,11 +217,14 @@ fn directive_attribute(name: &str) -> CompletionItem {
     item(name, &format!("{name}=\"$1\""), CompletionKind::Event, "Blazor", true, "2")
 }
 
+/// A project's component list, with where and when it was read.
+type CachedComponents = (PathBuf, Instant, Arc<Vec<Component>>);
+
 /// The components of the project `file` belongs to: each `.razor` file, with the `[Parameter]`
 /// properties of its `@code` and of its code-behind (`Name.razor.cs`). Reads files: off the UI thread.
 pub(crate) fn components(file: &Path) -> Arc<Vec<Component>> {
     // Asked again with every completion in the markup: a project's list is kept for a few seconds.
-    static CACHE: Mutex<Option<(PathBuf, Instant, Arc<Vec<Component>>)>> = Mutex::new(None);
+    static CACHE: Mutex<Option<CachedComponents>> = Mutex::new(None);
     let project = crate::workbench::razor::project_dir(file);
     if let Some((dir, at, list)) = &*CACHE.lock()
         && *dir == project

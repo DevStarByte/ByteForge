@@ -3,6 +3,10 @@
 What changed in each version of ByteForge. Versions before 1.0 are betas, published as pre-releases
 on the [Releases](https://github.com/DevStarByte/ByteForge/releases) page.
 
+## 1.11.1
+
+- No changes to the app: fixes the build check that stopped the 1.11.0 release.
+
 ## 1.11.0
 
 - Completion in the markup of Razor files: HTML elements and the app's components after `<`, the open element
