@@ -8,7 +8,7 @@ opens its details (full description, version, requirements, the file types it fo
 
 | Module | What it does |
 |---|---|
-| **ReSharper Formatter** | formats C# with JetBrains' ReSharper command line tools (`jb cleanupcode`, the engine of Rider and ReSharper), following `.editorconfig` and the solution's `.DotSettings`; **preinstalled** (copied into your modules folder on first start; uninstall it like any other) |
+| **ReSharper Formatter** | formats C# and Razor (`.razor`, `.cshtml`) with JetBrains' ReSharper command line tools (`jb cleanupcode`, the engine of Rider and ReSharper), following `.editorconfig` and the solution's `.DotSettings`; **preinstalled** (copied into your modules folder on first start; uninstall it like any other) |
 | **CSharpier** | C# / MSBuild formatter (a .NET module); install it from the Modules view |
 | **Docker** | the Docker view, Docker commands, Dockerfile highlighting and Docker file icons; install it from the Modules view |
 | **Aspire** | the Aspire view: AppHosts and their running resources (state, health, endpoints, start / stop / restart, logs), the dashboard, and run / new / init / add / publish / deploy commands; needs the [Aspire CLI](https://aspire.dev); install it from the Modules view |
