@@ -23,7 +23,7 @@ mod palette;
 mod panel;
 mod plugins;
 mod preview;
-mod razor;
+pub(crate) mod razor;
 mod profiler;
 mod references;
 mod resx;
@@ -369,6 +369,8 @@ pub struct Workbench {
     lsp: Option<LspClient>,
     /// The running server serves `.razor` and `.cshtml` files too (Roslyn with its Razor extension).
     lsp_razor: bool,
+    /// Opening a Razor file on csharp-ls offered the Roslyn server already (asked once a session).
+    roslyn_offered: bool,
     lsp_status: String,
     lsp_task: Option<Task<()>>,
     /// The Roslyn server's checks, running in the background before it starts.
@@ -691,6 +693,7 @@ impl Workbench {
             menu_open: None,
             lsp: None,
             lsp_razor: false,
+            roslyn_offered: false,
             lsp_status: String::new(),
             lsp_task: None,
             lsp_setup: None,

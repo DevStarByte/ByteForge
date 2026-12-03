@@ -60,7 +60,11 @@ impl Workbench {
                 e.set_test_marks(marks, cx);
                 e.set_coverage_marks(coverage, cx);
             });
+            let razor = editor.read(cx).language == Some(bf_syntax::Language::Razor);
             self.load_git_base(editor, path.clone(), cx);
+            if razor {
+                self.offer_roslyn_for_razor(window, cx);
+            }
         }
         if let (Some(at), Some(editor)) = (at, self.active_editor()) {
             editor.update(cx, |e, cx| e.go_to(at, cx));

@@ -1,20 +1,32 @@
 //! Completion: triggering, filtering, committing and the completion popup.
 
 use super::*;
+use crate::razor_complete;
 
 impl EditorView {
     pub(super) fn maybe_trigger_completion(&mut self, typed: &str, cx: &mut Context<Self>) {
+        let razor = self.language == Some(Language::Razor);
         // Completions replace one range: not offered while editing with several cursors.
-        if (self.lsp.is_none() && self.snippets.is_empty()) || self.state.has_multiple_cursors() {
+        if (self.lsp.is_none() && self.snippets.is_empty() && !razor) || self.state.has_multiple_cursors() {
             return;
         }
         let Some(c) = typed.chars().last() else { return };
-        if let Some(completion) = &self.completion
-            && (c.is_alphanumeric() || c == '_')
-        {
-            let _ = completion;
+        // Razor attribute names go on past `-` and `:` (`aria-label`, `@bind-Value`, `@onclick:preventDefault`).
+        if self.completion.is_some() && (c.is_alphanumeric() || c == '_' || (razor && matches!(c, '-' | ':'))) {
             self.refilter_completion();
             return;
+        }
+        if razor && typed.chars().count() == 1 && matches!(c, '<' | '/' | '@' | ' ' | '.' | '-' | ':') || razor && c.is_alphabetic() {
+            // The markup's own completions where they fit; after these characters elsewhere, nothing (C#
+            // after `@` and `.` is the language server's).
+            if self.razor_spot().is_some() {
+                self.request_completion(cx);
+                return;
+            }
+            if matches!(c, '<' | '/' | ' ' | '-' | ':') {
+                self.completion = None;
+                return;
+            }
         }
         let caret = self.state.caret();
         let line = self.state.buffer.line(caret.line);
@@ -28,6 +40,10 @@ impl EditorView {
     }
 
     pub(super) fn request_completion(&mut self, cx: &mut Context<Self>) {
+        if let Some((spot, start)) = self.razor_spot() {
+            self.request_razor_completion(spot, start, cx);
+            return;
+        }
         let snippets = self.snippet_items();
         let (Some(lsp), Some(path)) = (self.lsp.clone(), self.path.clone()) else {
             // No language server: snippets only, after a word start.
@@ -98,11 +114,16 @@ impl EditorView {
             })
             .collect();
         let items = &completion.items;
-        scored.sort_by(|a, b| {
-            b.1.cmp(&a.1)
-                .then(items[a.0].filter_text.len().cmp(&items[b.0].filter_text.len()))
-                .then(items[a.0].sort_text.cmp(&items[b.0].sort_text))
-        });
+        // Nothing typed yet: the provider's order (an element's own attributes first, say).
+        if prefix.is_empty() {
+            scored.sort_by(|a, b| items[a.0].sort_text.cmp(&items[b.0].sort_text));
+        } else {
+            scored.sort_by(|a, b| {
+                b.1.cmp(&a.1)
+                    .then(items[a.0].filter_text.len().cmp(&items[b.0].filter_text.len()))
+                    .then(items[a.0].sort_text.cmp(&items[b.0].sort_text))
+            });
+        }
         completion.filtered = scored.into_iter().take(500).map(|(i, _)| i).collect();
         completion.selected = 0;
         if completion.filtered.is_empty() {
@@ -128,6 +149,64 @@ impl EditorView {
         }
         self.after_edit(cx);
         true
+    }
+
+    /// In a Razor file's markup, what goes at the caret and where the word typed there starts.
+    pub(super) fn razor_spot(&self) -> Option<(razor_complete::Spot, Point)> {
+        if self.language != Some(Language::Razor) || self.state.has_multiple_cursors() {
+            return None;
+        }
+        let caret = self.state.caret();
+        let before = self.state.buffer.slice(Point::new(0, 0), caret);
+        let (spot, start) = razor_complete::spot(&before)?;
+        let head = &before[..start];
+        let line = head.matches('\n').count();
+        let col = head.rfind('\n').map_or(head, |i| &head[i + 1..]).chars().count();
+        Some((spot, Point::new(line, col)))
+    }
+
+    /// The markup's items (elements, the app's components, attributes, directives), with the language
+    /// server's after them when it serves Razor (Roslyn knows components' namespaces and C# after `@`).
+    fn request_razor_completion(&mut self, spot: razor_complete::Spot, start: Point, cx: &mut Context<Self>) {
+        let path = self.path.clone();
+        let server = self.lsp.clone().zip(path.clone()).map(|(lsp, path)| (lsp, path, self.lsp_position(self.state.caret())));
+        self.completion_task = Some(cx.spawn(async move |this, cx| {
+            let mut items = cx
+                .background_executor()
+                .spawn(async move {
+                    let components = path.map(|p| razor_complete::components(&p)).unwrap_or_default();
+                    let components: &[razor_complete::Component] = &components;
+                    razor_complete::items(&spot, components)
+                })
+                .await;
+            if let Some((lsp, path, position)) = server
+                && let Ok(Ok(more)) = lsp.completion(&path, position).recv_async().await
+            {
+                let have: std::collections::HashSet<String> = items.iter().map(|i| i.label.to_ascii_lowercase()).collect();
+                items.extend(more.into_iter().filter(|i| !have.contains(&i.label.to_ascii_lowercase())));
+            }
+            let _ = this.update(cx, |view, cx| {
+                // Typed on past the word (or away from it) while the items were gathered.
+                let caret = view.state.caret();
+                if items.is_empty() || caret.line != start.line || caret.col < start.col {
+                    return;
+                }
+                view.completion = Some(Completion { start, items: Arc::new(items), filtered: Vec::new(), selected: 0 });
+                view.refilter_completion();
+                cx.notify();
+            });
+        }));
+    }
+
+    /// The labels the completion popup shows, best first (empty when it's closed).
+    #[cfg(test)]
+    pub(crate) fn completion_labels(&self) -> Vec<String> {
+        self.completion.as_ref().map(|c| c.filtered.iter().map(|&i| c.items[i].label.clone()).collect()).unwrap_or_default()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn completion_cancel(&mut self) {
+        self.completion = None;
     }
 
     /// Where the identifier before the caret starts.
@@ -245,5 +324,78 @@ pub(super) fn kind_glyph(kind: CompletionKind) -> (&'static str, &'static str) {
         Keyword => ("k", "keyword"),
         Snippet => ("s", "keyword"),
         _ => ("·", "identifier"),
+    }
+}
+
+#[cfg(test)]
+mod razor_tests {
+    use super::*;
+    use gpui::AppContext as _;
+
+    /// A `.razor` editor in a project with a `Counter` component, no language server.
+    fn razor_editor(cx: &mut gpui::TestAppContext, name: &str, text: &str) -> (gpui::Entity<EditorView>, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("bf-razor-complete-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("Components")).unwrap();
+        std::fs::write(dir.join("App.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk.Web\"></Project>\n").unwrap();
+        std::fs::write(dir.join("Components/Counter.razor"), "<button>@count</button>\n@code {\n    [Parameter] public int IncrementAmount { get; set; } = 1;\n}\n").unwrap();
+        let path = dir.join("Components/Home.razor");
+        std::fs::write(&path, text).unwrap();
+        cx.update(|cx| {
+            let theme = crate::theme::Theme::build(Arc::new(bf_core::theme::ThemeData::default()), 0, cx);
+            theme.install(cx);
+        });
+        let view = cx.new(|cx| EditorView::new(text, Some(path.clone()), cx));
+        view.update(cx, |v, _| {
+            let end = Point::new(v.state.buffer.line_count() - 1, v.state.buffer.line(v.state.buffer.line_count() - 1).chars().count());
+            v.state.set_caret(end, false);
+        });
+        (view, dir)
+    }
+
+    fn type_in(cx: &mut gpui::TestAppContext, view: &gpui::Entity<EditorView>, text: &str) {
+        for c in text.chars() {
+            // Enter isn't typed text (the platform sends it as a key).
+            view.update(cx, |v, cx| if c == '\n' { v.edit(cx, |s| s.type_text("\n")) } else { v.type_text(&c.to_string(), cx) });
+            cx.run_until_parked();
+        }
+    }
+
+    /// The labels the completion popup shows, best first.
+    fn shown(cx: &mut gpui::TestAppContext, view: &gpui::Entity<EditorView>) -> Vec<String> {
+        view.read_with(cx, |v, _| v.completion_labels())
+    }
+
+    #[gpui::test]
+    fn razor_markup_completes_components_attributes_and_directives(cx: &mut gpui::TestAppContext) {
+        let (view, dir) = razor_editor(cx, "markup", "@page \"/\"\n<h1>Grüße</h1>\n");
+        // Elements and the project's components after `<`.
+        type_in(cx, &view, "<Cou");
+        assert_eq!(shown(cx, &view).first().map(String::as_str), Some("Counter"));
+        view.update(cx, |v, cx| assert!(v.commit_completion(cx)));
+        // The component's parameters, as `Name="…"` with the caret between the quotes.
+        type_in(cx, &view, " Inc");
+        assert_eq!(shown(cx, &view), ["IncrementAmount"]);
+        view.update(cx, |v, cx| assert!(v.commit_completion(cx)));
+        type_in(cx, &view, "5\" />\n<input ");
+        let attributes = shown(cx, &view);
+        assert_eq!(attributes.first().map(String::as_str), Some("accept"), "the element's own attributes first");
+        assert!(attributes.contains(&"placeholder".into()) && attributes.contains(&"@bind".into()), "{attributes:?}");
+        // Blazor's directive attributes, past their `-` and `:`.
+        type_in(cx, &view, "@bind-");
+        assert_eq!(shown(cx, &view), ["@bind-value"]);
+        view.update(cx, |v, cx| assert!(v.commit_completion(cx)));
+        type_in(cx, &view, "x\" />\n<div>\n</");
+        view.update(cx, |v, cx| assert!(v.commit_completion(cx)));
+        // A directive on a new line.
+        type_in(cx, &view, "\n@co");
+        assert_eq!(shown(cx, &view).first().map(String::as_str), Some("code"));
+        view.update(cx, |v, cx| assert!(v.commit_completion(cx)));
+        let text = view.read_with(cx, |v, _| v.state.buffer.text());
+        assert!(text.contains("<Counter IncrementAmount=\"5\" />\n<input @bind-value=\"x\" />\n<div>\n</div>\n@code {\n    \n}"), "{text}");
+        // No markup items in C#: `<` in the code block is a generic or a comparison.
+        type_in(cx, &view, "List<");
+        assert!(shown(cx, &view).is_empty());
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

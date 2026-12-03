@@ -3,6 +3,17 @@
 What changed in each version of ByteForge. Versions before 1.0 are betas, published as pre-releases
 on the [Releases](https://github.com/DevStarByte/ByteForge/releases) page.
 
+## 1.11.0
+
+- Completion in the markup of Razor files: HTML elements and the app's components after `<`, the open element
+  after `</`, attributes inside a tag (the element's own first, then global ones and Blazor's `@onclick`,
+  `@bind`, `@ref`…; on a component, its `[Parameter]` properties) and directives and code blocks (`@page`,
+  `@code`, `@foreach`…) after an `@` that starts a line. With the Roslyn server its items are merged in.
+- Opening a Razor file while C# runs on csharp-ls (which only highlights it) offers to switch to the Roslyn
+  server, installing it if needed, for completion, hover, go to definition and live errors in it.
+- With nothing typed yet, the completion list keeps the order its items come in instead of sorting them by
+  length.
+
 ## 1.10.4
 
 - Razor files with non-ASCII characters such as umlauts no longer crash ByteForge when the cursor is on a

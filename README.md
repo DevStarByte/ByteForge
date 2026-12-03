@@ -37,7 +37,10 @@ live, and modules written in any language can extend it.
 - **Refactoring:** a Refactor menu (Ctrl+Shift+R, the menu bar or right-click) with Extract Method, Extract Local
   Function, Extract Interface / Base Class, Introduce Variable / Constant / Field / Parameter, Inline, Move Type to
   File and Remove and Sort Usings; what a refactoring names (`NewMethod`, `value`) goes straight to Rename
-- **Razor and MSBuild:** highlighting for `.razor`, `.cshtml`, `.csproj` and other XML project files
+- **Razor and MSBuild:** highlighting for `.razor`, `.cshtml`, `.csproj` and other XML project files; in Razor
+  markup, completion of HTML elements and the app's components after `<`, attributes (a component's `[Parameter]`s,
+  Blazor's `@onclick` / `@bind`), closing tags and `@` directives. Opening a Razor file on csharp-ls offers the
+  Roslyn server, which adds completion, hover, go to definition and live errors for the C# in it
 - **Debugger:** breakpoints, stepping, variables and a Debug Console through netcoredbg; F5 runs ASP.NET Core apps
   with their launch profile (shown in the status bar; click it or use "Select Launch Profile…" to switch); attach
   to a running process, also inside a Docker container (netcoredbg is put into the container for you)
@@ -215,8 +218,9 @@ themes and modules in that folder (to try a theme or a build without touching yo
 ## Known limitations
 
 - Razor files (`.razor`, `.cshtml`) get completion, hover, go to definition and live errors only with the Roslyn
-  server (`"csharp.server": "roslyn"`); with csharp-ls their errors show up after a build. HTML in them has no
-  completion or hover of its own (there is no HTML language server).
+  server (`"csharp.server": "roslyn"`); with csharp-ls their errors show up after a build (csharp-ls reads only
+  `.cshtml`, not Blazor components). HTML in them has completion from ByteForge, but no hover (there is no HTML
+  language server).
 - No Change Signature refactoring: neither csharp-ls nor the Roslyn server offers it outside Visual Studio.
 - Apps in Alpine (musl) containers can't be debugged (netcoredbg has no musl release). Blazor WebAssembly apps
   are debugged in Edge, Chrome or Chromium (Firefox isn't supported); a Blazor Web App's server project is

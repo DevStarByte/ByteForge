@@ -181,6 +181,41 @@ impl Workbench {
         .detach();
     }
 
+    /// Opening a Razor file while C# runs on csharp-ls, which can't read `.razor` (it would only be
+    /// highlighted): offers the Roslyn server, whose Razor extension brings completion, hover, go to
+    /// definition and live errors to it. Asked once a session; "Don't Ask Again" is kept.
+    pub(super) fn offer_roslyn_for_razor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.roslyn_offered
+            || self.lsp.is_none()
+            || self.settings.get_string("csharp.server").as_deref() == Some("roslyn")
+            || self.state.get(ROSLYN_OFFER_KEY).as_deref() == Some("never")
+        {
+            return;
+        }
+        self.roslyn_offered = true;
+        let installed = !bf_core::roslyn::installed(&self.paths.cache_dir()).is_empty();
+        let detail = format!(
+            "csharp-ls only highlights Razor files. The Roslyn language server (the one VS Code uses) gives them completion, hover, go to definition and live errors.{}",
+            if installed { "" } else { "\n\nIt is downloaded from Microsoft's NuGet feed (about 70 MB) and needs .NET 10 or newer." }
+        );
+        let buttons: &[&str] = &[if installed { "Use Roslyn" } else { "Install Roslyn" }, "Not Now", "Don't Ask Again"];
+        let rx = window.prompt(PromptLevel::Info, "Code support for Razor files?", Some(&detail), buttons, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(choice) = rx.await else { return };
+            let _ = this.update_in(cx, |wb, window, cx| match choice {
+                0 if installed => {
+                    wb.settings.set("csharp.server", json!("roslyn"));
+                    wb.log("C# now uses the Roslyn language server (\"csharp.server\": \"roslyn\"; \"csharp-ls\" switches back).");
+                    wb.start_lsp(cx);
+                }
+                0 => wb.install_roslyn(window, cx),
+                2 => wb.state.set(ROSLYN_OFFER_KEY, Some("never")),
+                _ => {}
+            });
+        })
+        .detach();
+    }
+
     // ───────────── code actions ─────────────
 
     /// Applies a quick fix or refactoring: resolves its edit if the server computes it lazily, applies the
@@ -380,6 +415,9 @@ impl RoslynMissing {
     }
 }
 
+/// The state key "Don't Ask Again" on the Roslyn offer for Razor files sets.
+const ROSLYN_OFFER_KEY: &str = "razor.roslynOffer";
+
 /// Whether a server (with or without Razor support) serves files of `language`.
 fn serves(language: Option<bf_syntax::Language>, razor: bool) -> bool {
     match language {
@@ -533,6 +571,30 @@ mod tests {
         let (status, razor) = wb.update(cx, |wb, _| (wb.lsp_status.clone(), wb.lsp_razor));
         assert!(razor, "the installed server has the Razor extension");
         assert!(found, "no CS0029 on line 4 of the .razor editor (status: {status})");
+        // The markup's completion with the server's merged in: the component first after `<`, and
+        // attributes (not the server's C#) inside a tag.
+        let editor = wb.read_with(cx, |wb, _| wb.active_editor().unwrap());
+        editor.update(cx, |e, _| e.state.set_caret(bf_text::Point::new(1, 0), false));
+        let shown = |cx: &mut gpui::VisualTestContext, text: &str| {
+            for c in text.chars() {
+                editor.update(cx, |e, cx| e.type_text(&c.to_string(), cx));
+            }
+            let mut labels = Vec::new();
+            for _ in 0..80 {
+                cx.run_until_parked();
+                labels = editor.read_with(cx, |e, _| e.completion_labels());
+                if !labels.is_empty() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(250));
+            }
+            println!("after {text:?}: {} items: {:?}", labels.len(), labels.iter().take(12).collect::<Vec<_>>());
+            labels
+        };
+        assert_eq!(shown(cx, "<Cou").first().map(String::as_str), Some("Counter"));
+        editor.update(cx, |e, _| e.completion_cancel());
+        let attributes = shown(cx, " ");
+        assert!(attributes.iter().any(|l| l == "@onclick"), "{attributes:?}");
         wb.update(cx, |wb, _| {
             if let Some(lsp) = wb.lsp.take() {
                 lsp.shutdown();
@@ -642,6 +704,32 @@ public class Calculator
         let ready = wait_for(cx, &wb, 120, |wb, _| wb.lsp_status == "C#: ready");
         assert!(ready, "csharp-ls didn't load the project (status: {})", wb.read_with(cx, |wb, _| wb.lsp_status.clone()));
         Some((guard, wb, cx, file))
+    }
+
+    /// Opening a Razor file on csharp-ls (which only highlights it) offers the Roslyn server, once a session;
+    /// "Don't Ask Again" keeps it from asking at all.
+    #[gpui::test]
+    fn opening_a_razor_file_on_csharp_ls_offers_roslyn(cx: &mut gpui::TestAppContext) {
+        let Some((guard, wb, cx, file)) = csharp_project(cx, "razor-offer", &[("Calculator.cs", CALCULATOR), ("Counter.razor", "<p>@count</p>\n"), ("Other.razor", "<p></p>\n")], "Calculator.cs") else { return };
+        assert!(!cx.has_pending_prompt(), "a C# file doesn't ask");
+        let dir = file.parent().unwrap().to_path_buf();
+        wb.update_in(cx, |wb, window, cx| {
+            wb.paths.cache_override = Some(guard.dir.join("empty-cache"));
+            wb.open_file(dir.join("Counter.razor"), None, window, cx);
+        });
+        cx.run_until_parked();
+        assert!(cx.has_pending_prompt(), "a Razor file on csharp-ls offers Roslyn");
+        cx.simulate_prompt_answer("Don't Ask Again");
+        cx.run_until_parked();
+        // Not in a new session either.
+        wb.update_in(cx, |wb, window, cx| {
+            wb.roslyn_offered = false;
+            wb.open_file(dir.join("Other.razor"), None, window, cx);
+        });
+        cx.run_until_parked();
+        assert!(!cx.has_pending_prompt(), "\"Don't Ask Again\" is kept");
+        assert_eq!(wb.read_with(cx, |wb, _| wb.settings.get_string("csharp.server")), None, "the server stays csharp-ls");
+        stop(cx, &wb);
     }
 
     fn select(cx: &mut gpui::VisualTestContext, wb: &Entity<Workbench>, from: (usize, usize), to: (usize, usize)) {

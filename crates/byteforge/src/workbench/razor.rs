@@ -55,7 +55,7 @@ impl Project {
     }
 }
 
-fn project_dir(file: &Path) -> PathBuf {
+pub(crate) fn project_dir(file: &Path) -> PathBuf {
     let start = file.parent().unwrap_or(Path::new("/"));
     let mut dir = Some(start);
     while let Some(d) = dir {
@@ -67,7 +67,7 @@ fn project_dir(file: &Path) -> PathBuf {
     start.to_path_buf()
 }
 
-fn collect_razor(dir: &Path, depth: usize, out: &mut HashMap<String, PathBuf>) {
+pub(crate) fn collect_razor(dir: &Path, depth: usize, out: &mut HashMap<String, PathBuf>) {
     if depth > 8 {
         return;
     }
