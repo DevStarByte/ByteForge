@@ -77,7 +77,7 @@ fn tags(text: &str, language: Language) -> Vec<Tag> {
     let mut i = 0;
     let skip_to = |from: usize, end: &str| text[from..].find(end).map_or(text.len(), |j| from + j + end.len());
     while i < bytes.len() {
-        if language == Language::Razor && text[i..].starts_with("@*") {
+        if language == Language::Razor && bytes[i..].starts_with(b"@*") {
             i = skip_to(i + 2, "*@");
             continue;
         }
@@ -144,6 +144,13 @@ mod tests {
         let (own, other) = linked_tag_names(language, text, at..at)?;
         assert_eq!(&text[own.clone()], &text[other.clone()]);
         Some((text[other.clone()].to_owned(), other.start))
+    }
+
+    #[test]
+    fn razor_text_with_non_ascii_characters() {
+        let razor = "<p>Grüße für Ärger</p>\n@* Übersicht *@\n<div>ä</div>\n";
+        let close = razor.find("</div>").unwrap() + 2;
+        assert_eq!(pair(Language::Razor, razor, "div", 0), Some(("div".into(), close)));
     }
 
     #[test]

@@ -3,6 +3,11 @@
 What changed in each version of ByteForge. Versions before 1.0 are betas, published as pre-releases
 on the [Releases](https://github.com/DevStarByte/ByteForge/releases) page.
 
+## 1.10.4
+
+- Razor files with non-ASCII characters such as umlauts no longer crash ByteForge when the cursor is on a
+  tag.
+
 ## 1.10.3
 
 - Lines changing lanes in the history graph are smooth arcs again: each bends from the commit's dot straight
