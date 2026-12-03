@@ -68,7 +68,7 @@ public sealed class ResharperFormatTests : IDisposable
         var formatter = await module.Next("registerFormatter");
         Assert.Equal("resharper", formatter["id"]!.GetValue<string>());
         Assert.Equal("ReSharper", formatter["name"]!.GetValue<string>());
-        Assert.Equal(["cs"], formatter["extensions"]!.AsArray().Select(e => e!.GetValue<string>()));
+        Assert.Equal(["cs", "razor", "cshtml"], formatter["extensions"]!.AsArray().Select(e => e!.GetValue<string>()));
         foreach (var (id, title) in new[] { ("resharper.install", "Install (global dotnet tool)"), ("resharper.update", "Update"), ("resharper.uninstall", "Uninstall the dotnet tool") })
         {
             var command = await module.Next("registerCommand", m => m["id"]!.GetValue<string>() == id);
@@ -230,6 +230,38 @@ public sealed class ResharperFormatTests : IDisposable
         // The first by name decides; other *.sln* files (like .DotSettings) are skipped.
         File.WriteAllText(Path.Combine(root, "inner", "A.slnx.DotSettings"), "");
         Assert.Equal(Path.Combine(root, "inner", "A.slnx.DotSettings"), ResharperFormatModule.SolutionSettings(inner));
+    }
+
+    [Theory]
+    [InlineData("Counter.razor", ".razor")]
+    [InlineData("Index.CSHTML", ".cshtml")]
+    [InlineData("A.cs", ".cs")]
+    [InlineData("README", ".cs")]
+    [InlineData(null, ".cs")]
+    public void The_scratch_file_keeps_a_Razor_extension(string? file, string extension)
+    {
+        var (scratch, tempDir) = ResharperFormatModule.ScratchFile(file == null ? null : Path.Combine(dir, file));
+        Assert.Equal(extension, Path.GetExtension(scratch));
+        if (tempDir != null)
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Formats_a_Razor_file_through_a_razor_scratch_file()
+    {
+        var repo = Repo();
+        var fake = new FakeResharper((_, arguments) =>
+        {
+            File.WriteAllText(arguments[^1], "<p>@count</p>\n");
+            return new(0, "", "");
+        });
+        await using var module = ModuleHarness.Start(fake, ModuleDir);
+        module.Activate(repo);
+        module.Send(Format(Path.Combine(repo, "src", "Counter.razor"), "<p>@count</p>"));
+        Assert.Equal("<p>@count</p>\n", (await module.Next("formatResult"))["text"]!.GetValue<string>());
+        Assert.Matches(@"^\.bf-resharper-\d+-\d+\.razor$", Path.GetFileName(Assert.Single(fake.Runs).Arguments[^1]));
     }
 
     [Fact]

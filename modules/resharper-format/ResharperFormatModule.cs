@@ -13,7 +13,7 @@ public static class Entry
 
 /// <summary>
 /// JetBrains' ReSharper command line tools (<c>jb cleanupcode</c>, the formatter of Rider and ReSharper) as a
-/// formatter for C#. cleanupcode only works on files, so the text the IDE sends is written to a hidden file next
+/// formatter for C# and Razor (.razor, .cshtml). cleanupcode only works on files, so the text the IDE sends is written to a hidden file next
 /// to the original (so the folder's .editorconfig applies), cleaned up there and read back. The solution's
 /// &lt;name&gt;.DotSettings is passed along when there is one. A version pinned in the workspace's dotnet tool
 /// manifest (.config/dotnet-tools.json) wins over a global install.
@@ -21,7 +21,7 @@ public static class Entry
 public class ResharperFormatModule : Module
 {
     public const string Package = "jetbrains.resharper.globaltools";
-    public static readonly string[] Extensions = ["cs"];
+    public static readonly string[] Extensions = ["cs", "razor", "cshtml"];
     public const string DefaultProfile = "Built-in: Reformat Code";
     public const string InstallHint = "The ReSharper command line tools aren't installed. Run \"ReSharper: Install\" from the command palette " +
         "(dotnet tool install -g JetBrains.ReSharper.GlobalTools).";
@@ -253,7 +253,10 @@ public class ResharperFormatModule : Module
     /// <summary>A new hidden file next to <paramref name="path"/> (so .editorconfig applies), or in a temp folder for untitled files; and that temp folder.</summary>
     public static (string File, string? TempDir) ScratchFile(string? path)
     {
-        var name = $".bf-resharper-{Environment.ProcessId}-{Interlocked.Increment(ref counter)}.cs";
+        // ReSharper picks the language from the extension, so the scratch file keeps the document's (C# when unknown).
+        var extension = Path.GetExtension(path ?? "").ToLowerInvariant();
+        extension = extension is ".razor" or ".cshtml" ? extension : ".cs";
+        var name = $".bf-resharper-{Environment.ProcessId}-{Interlocked.Increment(ref counter)}{extension}";
         var folder = !string.IsNullOrEmpty(path) ? Path.GetDirectoryName(path) : null;
         if (!string.IsNullOrEmpty(folder) && Directory.Exists(folder) && Writable(folder))
         {
