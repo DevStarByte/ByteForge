@@ -87,6 +87,20 @@ public sealed class CsharpierTests : IDisposable
     }
 
     [Fact]
+    public async Task A_program_that_exits_without_reading_its_input_still_reports_its_error()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+        var script = Path.Combine(FakeCsharpier("bad syntax", fail: true), "csharpier");
+        // More than a pipe buffer holds, so writing it always hits the closed pipe.
+        var result = await Programs.RunAsync(script, [], input: new string('x', 1 << 20));
+        Assert.Equal(3, result.ExitCode);
+        Assert.Equal("bad syntax", result.Error.Trim());
+    }
+
+    [Fact]
     public void Finds_programs_on_path_only_not_in_the_current_folder()
     {
         // A module's folder holding a file named like the program (the old csharpier.py) isn't a match.

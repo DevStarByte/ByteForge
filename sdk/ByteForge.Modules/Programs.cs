@@ -110,11 +110,19 @@ public static class Programs
             var stderr = process.StandardError.ReadToEndAsync(limit.Token);
             try
             {
-                if (input != null)
+                try
                 {
-                    await process.StandardInput.WriteAsync(input.AsMemory(), limit.Token);
+                    if (input != null)
+                    {
+                        await process.StandardInput.WriteAsync(input.AsMemory(), limit.Token);
+                    }
+                    process.StandardInput.Close();
                 }
-                process.StandardInput.Close();
+                catch (IOException)
+                {
+                    // The program stopped reading (it exited, or closed its stdin): its exit code and output tell
+                    // what happened, not the broken pipe.
+                }
                 await process.WaitForExitAsync(limit.Token);
                 return new ProcessResult(process.ExitCode, await stdout, await stderr);
             }
