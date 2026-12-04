@@ -3,6 +3,11 @@
 What changed in each version of ByteForge. Versions before 1.0 are betas, published as pre-releases
 on the [Releases](https://github.com/DevStarByte/ByteForge/releases) page.
 
+## 1.12.1
+
+- No changes to the app: fixes the test that stopped the 1.12.0 release (it raced a download from the real
+  module registry).
+
 ## 1.12.0
 
 - Problems lists the errors and warnings of the whole project, not only of the open files: the C# language

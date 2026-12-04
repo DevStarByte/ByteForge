@@ -806,6 +806,9 @@ pub(crate) mod view_tests {
         let dir = std::fs::canonicalize(&dir).map(|p| PathBuf::from(p.to_string_lossy().trim_start_matches(r"\\?\"))).unwrap_or(dir);
         let paths = AppPaths { config_dir: dir.join("config"), install_dir: dir.join("install"), cache_override: Some(dir.join("cache")) };
         paths.ensure_created();
+        // Offline: the start's module install would otherwise download from the real registry.
+        let registry = format!("file://{}", dir.join("no-registry").display());
+        std::fs::write(paths.settings_file(), serde_json::json!({ "modules.registry": registry }).to_string()).unwrap();
         let settings = Settings::load(paths.settings_file(), || {});
         let themes = ThemeService::new(paths.builtin_themes(), paths.user_themes(), None, || {});
         let (tx, rx) = flume::unbounded();
