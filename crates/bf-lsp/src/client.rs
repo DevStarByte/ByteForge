@@ -367,6 +367,11 @@ impl LspClient {
         })
     }
 
+    /// `workspace/diagnostic`: the errors and warnings of every file in the workspace, open or not.
+    pub fn workspace_diagnostics(&self) -> flume::Receiver<Result<Vec<FileDiagnostics>>> {
+        self.typed_request("workspace/diagnostic", json!({ "previousResultIds": [] }), |v, _| Ok(convert::parse_workspace_diagnostics(&v)))
+    }
+
     /// `textDocument/formatting`: edits that format the whole document.
     pub fn formatting(&self, path: &Path, tab_size: u32, insert_spaces: bool) -> flume::Receiver<Result<Vec<crate::TextEdit>>> {
         let params = json!({
@@ -473,6 +478,9 @@ impl LspClient {
         rx
     }
 }
+
+/// One file's diagnostics.
+pub type FileDiagnostics = (PathBuf, Vec<Diagnostic>);
 
 impl Shared {
     fn emit(&self, event: LspEvent) {

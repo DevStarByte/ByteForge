@@ -63,6 +63,16 @@ pub(crate) fn parse_publish_diagnostics(
     Some((path, version, diagnostics))
 }
 
+/// Parses a `workspace/diagnostic` report: the diagnostics of every file the server has a full report for.
+pub(crate) fn parse_workspace_diagnostics(report: &Value) -> Vec<(PathBuf, Vec<Diagnostic>)> {
+    let items = report.get("items").and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
+    items
+        .iter()
+        .filter(|i| i.get("kind").and_then(Value::as_str) == Some("full"))
+        .filter_map(|i| Some((uri_to_path(i.get("uri")?.as_str()?)?, parse_diagnostic_list(i.get("items").unwrap_or(&Value::Null)))))
+        .collect()
+}
+
 /// Parses a `Diagnostic[]`, skipping malformed entries.
 pub(crate) fn parse_diagnostic_list(items: &Value) -> Vec<Diagnostic> {
     items
@@ -523,6 +533,20 @@ mod tests {
 
     fn pos(line: u32, character: u32) -> Position {
         Position { line, character }
+    }
+
+    #[test]
+    fn workspace_diagnostics_keep_full_reports() {
+        let file = if cfg!(windows) { "file:///C:/p/Other.cs" } else { "file:///p/Other.cs" };
+        let d = json!({ "range": { "start": { "line": 0, "character": 2 }, "end": { "line": 0, "character": 5 } }, "severity": 2, "code": "CS0168", "message": "unused" });
+        let report = json!({ "items": [
+            { "uri": file, "kind": "full", "items": [d] },
+            { "uri": file, "kind": "unchanged", "resultId": "1" },
+        ] });
+        let files = parse_workspace_diagnostics(&report);
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].1[0].code.as_deref(), Some("CS0168"));
+        assert_eq!(files[0].1[0].severity, Severity::Warning);
     }
 
     #[test]

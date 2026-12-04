@@ -13,6 +13,8 @@ impl Workbench {
         }
         // a Roslyn setup still running for the previous folder is dropped (and so cancelled)
         self.lsp_setup = None;
+        self.lsp_problems.clear();
+        self.lsp_scan = None;
         let has_csharp = self.workspace.files().iter().any(|f| matches!(f.extension().and_then(|e| e.to_str()), Some("cs" | "csproj" | "sln" | "slnx")));
         if !has_csharp {
             self.lsp_status = String::new();
@@ -65,6 +67,31 @@ impl Workbench {
         }
     }
 
+    /// Asks the language server for the errors and warnings of every file, open or not, for Problems.
+    /// A scan still running is dropped: the newer one sees the newer files.
+    pub(super) fn scan_problems(&mut self, cx: &mut Context<Self>) {
+        let Some(lsp) = &self.lsp else { return };
+        let rx = lsp.workspace_diagnostics();
+        self.lsp_scan = Some(cx.spawn(async move |this, cx| {
+            let Ok(Ok(files)) = rx.recv_async().await else { return };
+            let _ = this.update(cx, |wb, cx| {
+                wb.lsp_problems = files
+                    .into_iter()
+                    .flat_map(|(path, ds)| {
+                        let path = normalize_path(&path);
+                        // shortcut: UTF-16 columns taken as char columns (off only after emoji-like chars on the line).
+                        ds.into_iter().map(move |d| {
+                            let point = |p: bf_lsp::Position| Point::new(p.line as usize, p.character as usize);
+                            let diagnostic = crate::editor::Diagnostic { start: point(d.range.start), end: point(d.range.end), severity: d.severity, message: d.message, code: d.code };
+                            (path.clone(), diagnostic)
+                        })
+                    })
+                    .collect();
+                cx.notify();
+            });
+        }));
+    }
+
     /// Starts the language server and attaches it to the open files it serves (with `razor`, Razor too).
     fn launch_lsp(&mut self, config: ServerConfig, razor: bool, cx: &mut Context<Self>) {
         match LspClient::start(config) {
@@ -94,6 +121,7 @@ impl Workbench {
                                         wb.lsp_status = "C#: ready".into();
                                         // Counts asked for while the solution loaded were short.
                                         wb.refresh_code_lenses(cx);
+                                        wb.scan_problems(cx);
                                     }
                                     LspEvent::CodeLensRefresh => wb.refresh_code_lenses(cx),
                                     LspEvent::Diagnostics { path, diagnostics, .. } => {

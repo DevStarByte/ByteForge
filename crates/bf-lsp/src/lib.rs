@@ -421,7 +421,10 @@ pub fn roslyn_config(dll: &std::path::Path, root: PathBuf, log_dir: &std::path::
         "csharp|completion.dotnet_show_completion_items_from_unimported_namespaces",
         "projects.dotnet_enable_automatic_restore",
     ];
-    config.configuration = Some(on.iter().map(|k| ((*k).to_owned(), serde_json::Value::Bool(true))).collect());
+    let mut configuration: serde_json::Map<_, _> = on.iter().map(|k| ((*k).to_owned(), serde_json::Value::Bool(true))).collect();
+    // Compiler errors and warnings of closed files too, for the Problems list (`workspace/diagnostic`).
+    configuration.insert("csharp|background_analysis.dotnet_compiler_diagnostics_scope".into(), "fullSolution".into());
+    config.configuration = Some(configuration);
     config
 }
 

@@ -298,6 +298,8 @@ impl Workbench {
                 for p in &self.plugins {
                     p.event("fileSaved", Some(&path));
                 }
+                // A change can break or fix other files.
+                self.scan_problems(cx);
                 // References from this file count in the lenses of the others.
                 if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("cs")) {
                     self.refresh_code_lenses(cx);

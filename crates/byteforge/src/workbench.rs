@@ -408,6 +408,10 @@ pub struct Workbench {
     /// Keys missing in a language of a `.resx` resource (see `workbench/resx.rs`).
     resx_problems: Vec<(PathBuf, crate::editor::Diagnostic)>,
     resx_check: Option<Task<()>>,
+    /// Errors and warnings of the whole workspace from the language server (`workspace/diagnostic`),
+    /// refreshed when it finishes loading and on every save.
+    lsp_problems: Vec<(PathBuf, crate::editor::Diagnostic)>,
+    lsp_scan: Option<Task<()>>,
     debug: Option<debug::DebugSession>,
     debug_generation: u64,
     /// netcoredbg being downloaded because none was found (then F5 or the attach goes on).
@@ -715,6 +719,8 @@ impl Workbench {
             shortcuts: Default::default(),
             build_problems: Vec::new(),
             resx_problems: Vec::new(),
+            lsp_problems: Vec::new(),
+            lsp_scan: None,
             resx_check: None,
             debug: None,
             debug_generation: 0,
@@ -1097,6 +1103,9 @@ impl Workbench {
         }
         let mut other = self.build_problems.clone();
         other.extend(self.resx_problems.iter().cloned());
+        // An open file the server serves has live diagnostics; the scan's may be from before an edit.
+        let live = |path: &PathBuf| self.tabs.iter().any(|t| t.path.as_ref() == Some(path) && self.lsp_serves(t.editor.read(cx).language));
+        other.extend(self.lsp_problems.iter().filter(|(p, _)| !live(p)).cloned());
         merge_problems(editors, &other)
     }
 }
