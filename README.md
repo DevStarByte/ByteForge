@@ -1,5 +1,9 @@
 # ByteForge Module Registry
 
+![C#](https://img.shields.io/badge/C%23-.NET-512BD4?style=flat-square&logo=dotnet&logoColor=white)
+![GitHub Actions](https://img.shields.io/badge/built%20with-GitHub%20Actions-2088FF?style=flat-square&logo=githubactions&logoColor=white)
+![ByteForge](https://img.shields.io/badge/for-ByteForge-084CCF?style=flat-square)
+
 This is the `packages` branch of ByteForge. It holds the module registry that
 the IDE's Modules view reads, kept apart from the source on `master`.
 
