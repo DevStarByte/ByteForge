@@ -18,9 +18,13 @@ public static class AspireWorkspace
 
     const string SafeChars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./:=@%+,";
 
-    /// <summary>Whether a .csproj is an Aspire AppHost (the AppHost SDK, or the older IsAspireHost property).</summary>
+    /// <summary>
+    /// Whether a .csproj is an Aspire AppHost: the AppHost SDK, the older IsAspireHost property, or (Aspire 17's
+    /// plain Microsoft.NET.Sdk AppHosts) a reference to the Aspire.Hosting.AppHost package.
+    /// </summary>
     public static bool IsApphostProject(string text) =>
-        text.Contains("Aspire.AppHost.Sdk", StringComparison.Ordinal) || text.Replace(" ", "").Contains("<IsAspireHost>true</IsAspireHost>", StringComparison.Ordinal);
+        text.Contains("Aspire.AppHost.Sdk", StringComparison.Ordinal) || text.Replace(" ", "").Contains("<IsAspireHost>true</IsAspireHost>", StringComparison.Ordinal)
+        || text.Contains("\"Aspire.Hosting.AppHost\"", StringComparison.Ordinal);
 
     /// <summary>Whether a file is an AppHost on its own (apphost.ts, a file-based apphost.cs, …).</summary>
     public static bool IsFileApphost(string name, string text, bool inProjectDir)

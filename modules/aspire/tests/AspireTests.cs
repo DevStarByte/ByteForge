@@ -21,6 +21,13 @@ static class Samples
         </Project>
         """;
 
+    public const string PackageApphostCsproj = """
+        <Project Sdk="Microsoft.NET.Sdk">
+          <PropertyGroup><AspireUseCliBundle>true</AspireUseCliBundle></PropertyGroup>
+          <ItemGroup><PackageReference Include="Aspire.Hosting.AppHost" Version="17.0.1"/></ItemGroup>
+        </Project>
+        """;
+
     public const string WebCsproj = """<Project Sdk="Microsoft.NET.Sdk.Web"><PropertyGroup /></Project>""";
 
     public const string ShopPath = "/src/Shop/Shop.AppHost/Shop.AppHost.csproj";
@@ -183,6 +190,7 @@ public sealed class WorkspaceTests : IDisposable
         Samples.Write(Path.Combine(root, "Shop.AppHost", "AppHost.cs"), "var builder = DistributedApplication.CreateBuilder(args);");
         Samples.Write(Path.Combine(root, "Legacy", "Legacy.AppHost.csproj"), Samples.OldApphostCsproj);
         Samples.Write(Path.Combine(root, "Web", "Web.csproj"), Samples.WebCsproj);
+        Samples.Write(Path.Combine(root, "New.AppHost", "New.AppHost.csproj"), Samples.PackageApphostCsproj);
         Samples.Write(Path.Combine(root, "single", "apphost.cs"), "#:sdk Aspire.AppHost.Sdk@13.0.0\n");
         Samples.Write(Path.Combine(root, "ts", "apphost.ts"), "import { createBuilder } from '@aspire/apphost';");
         Samples.Write(Path.Combine(root, "other", "apphost.ts"), "console.log('unrelated');");
@@ -192,6 +200,7 @@ public sealed class WorkspaceTests : IDisposable
         Assert.Equal(new[]
         {
             Path.Combine("Legacy", "Legacy.AppHost.csproj"),
+            Path.Combine("New.AppHost", "New.AppHost.csproj"),
             Path.Combine("Shop.AppHost", "Shop.AppHost.csproj"),
             Path.Combine("single", "apphost.cs"),
             Path.Combine("ts", "apphost.ts"),
