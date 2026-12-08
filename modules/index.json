@@ -3,7 +3,7 @@
     {
       "id": "byteforge.aspire",
       "name": "Aspire",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "description": "Aspire view with your AppHosts and their running resources (state, health, endpoints, start / stop / restart, logs), the dashboard, and commands to run, create, add integrations, publish and deploy Aspire apps. Needs the Aspire CLI (aspire.dev) and .NET 10.",
       "author": "DevStarByte",
       "authorUrl": "https://github.com/DevStarByte",
