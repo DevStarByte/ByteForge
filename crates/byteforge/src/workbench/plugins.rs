@@ -275,6 +275,7 @@ impl Workbench {
             PluginMessage::ShowView { id } => match id.as_str() {
                 "output" => self.show_panel(PanelView::Output, cx),
                 "problems" => self.show_panel(PanelView::Problems, cx),
+                "todos" => self.show_panel(PanelView::Todos, cx),
                 "explorer" => self.show_side(SideView::Explorer, cx),
                 "search" => self.show_side(SideView::Search, cx),
                 other if self.module_views.iter().any(|v| v.id == other) => self.show_module_view(other, cx),

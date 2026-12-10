@@ -30,6 +30,7 @@ pub mod snippets;
 pub mod tasks;
 pub mod solution;
 pub mod testing;
+pub mod todos;
 pub mod templates;
 pub mod update;
 pub mod theme;

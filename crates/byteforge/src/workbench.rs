@@ -39,6 +39,7 @@ mod terminals;
 mod testing;
 mod tasks;
 mod title_bar;
+mod todos;
 mod update;
 
 use std::collections::{BTreeMap, HashMap};
@@ -189,6 +190,7 @@ enum PanelView {
     Benchmarks,
     Metrics,
     Profiler,
+    Todos,
 }
 
 #[derive(Clone, Copy)]
@@ -278,7 +280,7 @@ pub(crate) const MENUS: &[(&str, &[&str])] = &[
         "refactor.extractBaseClass", "-", "refactor.introduceVariable", "refactor.introduceConstant", "refactor.introduceField", "refactor.introduceParameter",
         "-", "refactor.inline", "refactor.moveTypeToFile", "-", "refactor.removeAndSortUsings", "refactor.sortUsings",
     ]),
-    ("View", &["view.commandPalette", "view.quickOpen", "-", "view.explorer", "view.search", "view.scm", "view.debug", "view.testing", "view.tasks", "view.efCore", "view.modules", "view.problems", "view.output", "view.debugConsole", "-", "terminal.toggle", "terminal.new", "terminal.selectDefaultShell", "-", "view.splitEditor", "view.openInOtherGroup", "-", "winforms.viewDesigner", "winforms.viewCode", "-", "view.toggleWordWrap", "view.toggleSideBar", "view.togglePanel"]),
+    ("View", &["view.commandPalette", "view.quickOpen", "-", "view.explorer", "view.search", "view.scm", "view.debug", "view.testing", "view.tasks", "view.efCore", "view.modules", "view.problems", "view.todos", "view.output", "view.debugConsole", "-", "terminal.toggle", "terminal.new", "terminal.selectDefaultShell", "-", "view.splitEditor", "view.openInOtherGroup", "-", "winforms.viewDesigner", "winforms.viewCode", "-", "view.toggleWordWrap", "view.toggleSideBar", "view.togglePanel"]),
     ("Go", &["view.quickOpen", "edit.goToLine", "edit.goToDefinition", "edit.goToImplementation", "edit.goToTypeDefinition", "edit.findReferences", "edit.showCallHierarchy", "edit.showTypeHierarchy", "-", "view.goToSymbol", "view.goToWorkspaceSymbol", "-", "view.nextEditor", "view.previousEditor"]),
     ("Git", &["git.commit", "git.refresh", "-", "git.pull", "git.push", "git.sync", "git.fetch", "-", "git.checkout", "git.createBranch", "-", "git.stageAll", "git.unstageAll", "git.openChanges", "-", "git.fileHistory", "git.showLineCommit", "git.toggleBlame", "git.toggleBlameGutter", "-",
         "merge.editor", "merge.acceptCurrent", "merge.acceptIncoming", "merge.acceptBoth", "merge.next", "merge.previous", "-", "git.init"]),
@@ -408,6 +410,11 @@ pub struct Workbench {
     /// Keys missing in a language of a `.resx` resource (see `workbench/resx.rs`).
     resx_problems: Vec<(PathBuf, crate::editor::Diagnostic)>,
     resx_check: Option<Task<()>>,
+    /// Tagged comments (TODO, FIXME, BUG, …) of the workspace for the TODOS panel (see `workbench/todos.rs`).
+    todos: Vec<(PathBuf, bf_core::todos::Todo)>,
+    todo_scan: Option<Task<()>>,
+    /// Files folded in the TODOS tree.
+    todo_collapsed: std::collections::HashSet<PathBuf>,
     /// Errors and warnings of the whole workspace from the language server (`workspace/diagnostic`),
     /// refreshed when it finishes loading and on every save.
     lsp_problems: Vec<(PathBuf, crate::editor::Diagnostic)>,
@@ -635,6 +642,7 @@ impl Workbench {
                             }
                             wb.reload_resx_views(cx);
                             wb.refresh_resx_problems(cx);
+                            wb.refresh_todos(cx);
                             // A benchmark run writing its reports.
                             if wb.benchmarks.watching() {
                                 wb.reload_benchmarks(cx);
@@ -722,6 +730,9 @@ impl Workbench {
             lsp_problems: Vec::new(),
             lsp_scan: None,
             resx_check: None,
+            todos: Vec::new(),
+            todo_scan: None,
+            todo_collapsed: Default::default(),
             debug: None,
             debug_generation: 0,
             debugger_download: None,
@@ -961,6 +972,8 @@ impl Workbench {
         }
         self.resx_problems.clear();
         self.refresh_resx_problems(cx);
+        self.todos.clear();
+        self.refresh_todos(cx);
         self.load_breakpoints(cx);
         self.load_watches();
         self.start_lsp(cx);
@@ -1182,7 +1195,7 @@ fn default_command_icon(id: &str) -> &'static str {
         "git.unstageAll" => "remove",
         "settings.open" => "settings",
         "view.toggleSideBar" => "layoutSideBar",
-        "view.togglePanel" | "view.problems" | "view.output" => "layoutPanel",
+        "view.togglePanel" | "view.problems" | "view.todos" | "view.output" => "layoutPanel",
         "view.modules" => "puzzle",
         "profiler.recordCpu" => "record",
         "profiler.memorySnapshot" => "memory",

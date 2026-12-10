@@ -228,6 +228,7 @@ impl Render for Workbench {
                 }
             }))
             .on_action(cx.listener(|wb, _: &ShowProblems, _, cx| wb.show_panel(PanelView::Problems, cx)))
+            .on_action(cx.listener(|wb, _: &ShowTodos, _, cx| wb.show_panel(PanelView::Todos, cx)))
             .on_action(cx.listener(|wb, _: &ShowOutput, _, cx| wb.show_panel(PanelView::Output, cx)))
             .on_action(cx.listener(|wb, _: &NextEditor, w, cx| wb.cycle_tab(1, w, cx)))
             .on_action(cx.listener(|wb, _: &SplitEditor, w, cx| wb.split_editor(w, cx)))

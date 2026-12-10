@@ -116,7 +116,7 @@ impl LayoutConfig {
             status_center: list(s, "statusBar.center", &[]),
             status_right: list(s, "statusBar.right", &["update", "modules", "position", "indent", "encoding", "eol", "language", "lsp"]),
             activity_items: list(s, "activityBar.items", &["explorer", "search", "scm", "debug", "testing", "solution", "tasks", "ef", "assistant", "modules", "spacer", "settings"]),
-            panel_tabs: list(s, "panel.tabs", &["problems", "output", "debugConsole", "terminal"]),
+            panel_tabs: list(s, "panel.tabs", &["problems", "todos", "output", "debugConsole", "terminal"]),
             menus: with_split_run_menu(list(s, "menuBar.menus", &["File", "Edit", "View", "Go", "Git", "Run", "Debug", "Build", "Test", "Preferences", "Help"])),
             welcome: list(s, "welcome.order", &["logo", "title", "shortcuts"]),
             welcome_commands: list(s, "welcome.shortcuts", &["file.openFolder", "view.quickOpen", "view.commandPalette", "theme.select", "dotnet.build"]),

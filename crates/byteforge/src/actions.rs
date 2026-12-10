@@ -8,7 +8,7 @@ actions!(
     workbench,
     [
         NewFile, OpenFile, OpenFolder, Save, SaveAs, SaveAll, CloseEditor, CloseAllEditors, Quit, CommandPalette, QuickOpen, GoToLine,
-        ToggleSideBar, ResetActivityBarOrder, TogglePanel, ShowExplorer, ShowSearch, ShowProblems, ShowOutput, ShowModules, NextEditor, PreviousEditor,
+        ToggleSideBar, ResetActivityBarOrder, TogglePanel, ShowExplorer, ShowSearch, ShowProblems, ShowTodos, ShowOutput, ShowModules, NextEditor, PreviousEditor,
         SelectTheme, CustomizeTheme, EditTheme, ReloadTheme, OpenSettings, OpenSettingsJson, OpenKeyboardShortcuts, About, CheckForUpdates, Build, Run, RunWithWatch, RestartWatch, SelectLaunchProfile, SelectStartupProject, NewProject, NewItem, ManageUserSecrets, Test, Clean, Restore, Stop,
         ToggleLineEnding, ReloadCSharp, InstallRoslyn, ShowSourceControl, GitRefresh, GitCommit, GitStageAll, GitUnstageAll, GitPull, GitPush,
         GitFetch, GitSync, GitCheckout, GitCreateBranch, GitInit, GitOpenChanges, ShowDebug, ShowDebugConsole, FormatDocument,
@@ -312,6 +312,7 @@ fn builtin() -> Vec<Builtin> {
         ("view.explorer", "Explorer", "View", Box::new(ShowExplorer), Some("ctrl-shift-e")),
         ("view.search", "Search", "View", Box::new(ShowSearch), Some("ctrl-shift-f")),
         ("view.problems", "Problems", "View", Box::new(ShowProblems), Some("ctrl-shift-m")),
+        ("view.todos", "TODOs", "View", Box::new(ShowTodos), None),
         ("view.output", "Output", "View", Box::new(ShowOutput), Some("ctrl-shift-u")),
         ("view.modules", "Modules", "View", Box::new(ShowModules), None),
         ("view.scm", "Source Control", "View", Box::new(ShowSourceControl), Some("ctrl-shift-g")),

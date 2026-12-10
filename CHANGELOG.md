@@ -3,6 +3,11 @@
 What changed in each version of ByteForge. Versions before 1.0 are betas, published as pre-releases
 on the [Releases](https://github.com/DevStarByte/ByteForge/releases) page.
 
+## 1.13.0
+
+- New TODOS panel tab (View > TODOs): every TODO, FIXME, BUG, HACK, XXX and NOTE comment of the workspace as a
+  tree by file, colored by tag. Click one to jump to it; click a file to fold it. Updates when files change.
+
 ## 1.12.1
 
 - No changes to the app: fixes the test that stopped the 1.12.0 release (it raced a download from the real

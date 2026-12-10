@@ -30,6 +30,7 @@ impl Workbench {
             PanelView::Benchmarks => self.render_benchmarks(cx),
             PanelView::Metrics => self.render_metrics(cx),
             PanelView::Profiler => self.render_profiler(cx),
+            PanelView::Todos => self.render_todos(cx),
             PanelView::Terminal => match self.terminals.get(self.active_terminal) {
                 Some((terminal, _)) => terminal.clone().into_any_element(),
                 None => div().p_3().text_color(t.c("foreground.muted")).child(format!("No terminal is open. Press {} to start one.", crate::actions::key_label("ctrl-shift-`"))).into_any_element(),
@@ -115,6 +116,11 @@ impl Workbench {
         if self.hierarchy.is_some() && !panel_tabs.iter().any(|n| n == "hierarchy") {
             panel_tabs.push("hierarchy".into());
         }
+        // TODOS, also under a theme's own tab list that predates it.
+        if !panel_tabs.iter().any(|n| n == "todos") {
+            let at = panel_tabs.iter().position(|n| n == "problems").map_or(0, |i| i + 1);
+            panel_tabs.insert(at, "todos".into());
+        }
         // Benchmarks, once there are results (or it was asked for).
         if (self.benchmarks.has_results() || self.panel == PanelView::Benchmarks) && !panel_tabs.iter().any(|n| n == "benchmarks") {
             panel_tabs.push("benchmarks".into());
@@ -165,6 +171,10 @@ impl Workbench {
                 "problems" => {
                     let label = format!("PROBLEMS{}", if errors > 0 { format!(" ({errors})") } else { String::new() });
                     header = header.child(tab("ptab-problems".into(), label, self.panel == PanelView::Problems).on_click(cx.listener(|wb, _, _, cx| wb.show_panel(PanelView::Problems, cx))));
+                }
+                "todos" => {
+                    let label = if self.todos.is_empty() { "TODOS".to_string() } else { format!("TODOS ({})", self.todos.len()) };
+                    header = header.child(tab("ptab-todos".into(), label, self.panel == PanelView::Todos).on_click(cx.listener(|wb, _, _, cx| wb.show_panel(PanelView::Todos, cx))));
                 }
                 "output" => {
                     header = header.child(tab("ptab-output".into(), "OUTPUT".into(), self.panel == PanelView::Output).on_click(cx.listener(|wb, _, _, cx| wb.show_panel(PanelView::Output, cx))));
