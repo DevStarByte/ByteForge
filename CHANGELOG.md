@@ -3,6 +3,12 @@
 What changed in each version of ByteForge. Versions before 1.0 are betas, published as pre-releases
 on the [Releases](https://github.com/DevStarByte/ByteForge/releases) page.
 
+## 1.14.0
+
+- Edit > Format All Files (also in the command palette) formats every file of the workspace that a formatter
+  handles, like Rider's Reformat Code on the solution. Open files change in their editors (undo works, save
+  when ready); closed files are rewritten on disk. The Output panel reports how many changed.
+
 ## 1.13.0
 
 - New TODOS panel tab (View > TODOs): every TODO, FIXME, BUG, HACK, XXX and NOTE comment of the workspace as a

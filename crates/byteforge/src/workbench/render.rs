@@ -98,6 +98,7 @@ impl Render for Workbench {
                 }
             }))
             .on_action(cx.listener(|wb, _: &FormatDocumentWith, w, cx| wb.open_formatter_picker(w, cx)))
+            .on_action(cx.listener(|wb, _: &FormatAllFiles, w, cx| wb.format_all_files(w, cx)))
             .on_action(cx.listener(|wb, action: &UseFormatter, w, cx| {
                 wb.settings.set("editor.defaultFormatter", json!(action.id));
                 if let Some(i) = wb.active {

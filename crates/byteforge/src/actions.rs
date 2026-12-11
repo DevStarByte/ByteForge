@@ -12,7 +12,7 @@ actions!(
         SelectTheme, CustomizeTheme, EditTheme, ReloadTheme, OpenSettings, OpenSettingsJson, OpenKeyboardShortcuts, About, CheckForUpdates, Build, Run, RunWithWatch, RestartWatch, SelectLaunchProfile, SelectStartupProject, NewProject, NewItem, ManageUserSecrets, Test, Clean, Restore, Stop,
         ToggleLineEnding, ReloadCSharp, InstallRoslyn, ShowSourceControl, GitRefresh, GitCommit, GitStageAll, GitUnstageAll, GitPull, GitPush,
         GitFetch, GitSync, GitCheckout, GitCreateBranch, GitInit, GitOpenChanges, ShowDebug, ShowDebugConsole, FormatDocument,
-        FormatDocumentWith, GoToSymbolInEditor, GoToSymbolInWorkspace, SplitEditor, FocusFirstGroup, FocusSecondGroup,
+        FormatDocumentWith, FormatAllFiles, GoToSymbolInEditor, GoToSymbolInWorkspace, SplitEditor, FocusFirstGroup, FocusSecondGroup,
         MarkdownOpenPreview, MarkdownOpenPreviewToSide, RazorOpenPreview, RazorOpenPreviewToSide, OpenInOtherGroup, GoBack, GoForward
     ]
 );
@@ -490,6 +490,7 @@ fn builtin() -> Vec<Builtin> {
         ("diff.toggleInline", "Toggle Inline / Side by Side", "Diff", Box::new(DiffToggleInline), None),
         ("edit.formatDocument", "Format Document", "Edit", Box::new(FormatDocument), Some("ctrl-shift-d")),
         ("edit.formatDocumentWith", "Format Document With…", "Edit", Box::new(FormatDocumentWith), None),
+        ("edit.formatAllFiles", "Format All Files", "Edit", Box::new(FormatAllFiles), None),
     ]
 }
 

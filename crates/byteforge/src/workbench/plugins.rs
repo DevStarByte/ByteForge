@@ -71,8 +71,12 @@ impl Workbench {
     /// formatter that does, else the C# language server. Returns (id, name).
     pub(super) fn formatter_for(&self, editor: &EditorView) -> Option<(String, String)> {
         let ext = editor.path.as_deref().and_then(|p| p.extension()).map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
-        let handles = |f: &&Formatter| f.extensions.contains(&ext);
-        let lsp = (editor.language == Some(bf_syntax::Language::CSharp) && self.lsp.is_some()).then(|| ("csharp-ls".to_owned(), "csharp-ls".to_owned()));
+        self.formatter_for_ext(&ext, editor.language == Some(bf_syntax::Language::CSharp))
+    }
+
+    fn formatter_for_ext(&self, ext: &str, csharp: bool) -> Option<(String, String)> {
+        let handles = |f: &&Formatter| f.extensions.iter().any(|e| e == ext);
+        let lsp = (csharp && self.lsp.is_some()).then(|| ("csharp-ls".to_owned(), "csharp-ls".to_owned()));
         let preferred = self.settings.get_string("editor.defaultFormatter");
         if let Some(preferred) = preferred.as_deref() {
             if preferred == "csharp-ls" && lsp.is_some() {
@@ -151,7 +155,102 @@ impl Workbench {
         true
     }
 
+    /// Format All Files (Rider's Reformat Code on the solution): every workspace file a formatter handles.
+    /// Open files change in their editors (undoable, unsaved); closed files are rewritten on disk.
+    pub(super) fn format_all_files(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let tab_size = self.settings.get("editor.tabSize", 4usize).max(1) as u32;
+        let spaces: bool = self.settings.get("editor.insertSpaces", true);
+        // A new run starts fresh even if an earlier one lost answers (a module that stopped).
+        self.format_all = (0, 0);
+        self.disk_format_requests.clear();
+        let mut open = 0;
+        for path in self.workspace.files().iter() {
+            let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+            let Some((id, name)) = self.formatter_for_ext(&ext, ext == "cs") else { continue };
+            if let Some(ix) = self.tabs.iter().position(|t| t.path.as_deref().is_some_and(|p| bf_core::paths::same_path(p, path))) {
+                open += usize::from(self.format_tab(ix, Some(id), false, window, cx));
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(path) else { continue };
+            if id == "csharp-ls" {
+                let Some(lsp) = self.lsp.clone() else { continue };
+                lsp.did_open(path, 1, &text);
+                let rx = lsp.formatting(path, tab_size, spaces);
+                let path = path.clone();
+                self.format_all.0 += 1;
+                cx.spawn(async move |this, cx| {
+                    let result = rx.recv_async().await;
+                    let _ = this.update(cx, |wb, cx| {
+                        lsp.did_close(&path);
+                        let changed = match result {
+                            Ok(Ok(edits)) if !edits.is_empty() => {
+                                wb.apply_workspace_edit(&bf_lsp::WorkspaceEdit { creates: Vec::new(), changes: vec![(path, edits)] }, None, cx);
+                                true
+                            }
+                            Ok(Err(e)) => {
+                                wb.log(format!("csharp-ls could not format {}: {e:#}", path.display()));
+                                false
+                            }
+                            _ => false,
+                        };
+                        wb.format_all_done(changed);
+                    });
+                })
+                .detach();
+                continue;
+            }
+            let Some(module) = self.formatters.iter().find(|f| f.id == id).map(|f| f.module.clone()) else { continue };
+            let Some(plugin) = self.plugins.iter().find(|p| p.manifest.id == module) else {
+                self.log(format!("{name} is not running; {} was not formatted.", path.display()));
+                continue;
+            };
+            let request = self.next_format_request;
+            self.next_format_request += 1;
+            plugin.format(request, path, &text);
+            self.disk_format_requests.insert(request, (path.clone(), text));
+            self.format_all.0 += 1;
+        }
+        let total = self.format_all.0 + open;
+        self.log(if total == 0 { "Format All Files: no formatter handles the files of this workspace.".to_owned() } else { format!("Format All Files: formatting {total} file(s) ({open} open in editors)…") });
+        self.show_panel(PanelView::Output, cx);
+    }
+
+    fn format_all_done(&mut self, changed: bool) {
+        let (left, count) = &mut self.format_all;
+        *left = left.saturating_sub(1);
+        *count += usize::from(changed);
+        if *left == 0 {
+            let count = *count;
+            self.log(format!("Format All Files: done, {count} closed file(s) changed."));
+        }
+    }
+
     pub(super) fn on_format_result(&mut self, request: u64, result: Result<String, String>, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some((path, sent)) = self.disk_format_requests.remove(&request) {
+            let changed = match result {
+                // Written only if nobody touched the file while it was being formatted.
+                Ok(text) if text != sent => match std::fs::read_to_string(&path) {
+                    Ok(now) if now == sent => match std::fs::write(&path, text) {
+                        Ok(()) => true,
+                        Err(e) => {
+                            self.log(format!("Could not write {}: {e}", path.display()));
+                            false
+                        }
+                    },
+                    _ => {
+                        self.log(format!("{} changed while it was being formatted; it was left as is.", path.display()));
+                        false
+                    }
+                },
+                Ok(_) => false,
+                Err(error) => {
+                    self.log(format!("{}: {error}", path.display()));
+                    false
+                }
+            };
+            self.format_all_done(changed);
+            return;
+        }
         let Some(pending) = self.format_requests.remove(&request) else { return };
         if let Some(editor) = pending.editor.upgrade() {
             match result {

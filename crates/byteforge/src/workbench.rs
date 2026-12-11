@@ -274,7 +274,7 @@ struct StatusEntry {
 
 pub(crate) const MENUS: &[(&str, &[&str])] = &[
     ("File", &["file.newFile", "dotnet.newItem", "dotnet.newProject", "-", "file.openFile", "file.openFolder", "-", "file.save", "file.saveAs", "file.saveAll", "-", "file.close", "file.closeAll", "-", "app.exit"]),
-    ("Edit", &["edit.undo", "edit.redo", "-", "edit.find", "edit.replace", "-", "edit.toggleComment", "edit.duplicateLines", "edit.triggerSuggest", "edit.signatureHelp", "-", "edit.formatDocument", "edit.toggleLineEnding"]),
+    ("Edit", &["edit.undo", "edit.redo", "-", "edit.find", "edit.replace", "-", "edit.toggleComment", "edit.duplicateLines", "edit.triggerSuggest", "edit.signatureHelp", "-", "edit.formatDocument", "edit.formatAllFiles", "edit.toggleLineEnding"]),
     ("Refactor", &[
         "refactor.menu", "edit.quickFix", "-", "edit.rename", "-", "refactor.extractMethod", "refactor.extractLocalFunction", "refactor.extractInterface",
         "refactor.extractBaseClass", "-", "refactor.introduceVariable", "refactor.introduceConstant", "refactor.introduceField", "refactor.introduceParameter",
@@ -457,6 +457,10 @@ pub struct Workbench {
     plugin_tx: Option<flume::Sender<PluginMessage>>,
     formatters: Vec<Formatter>,
     format_requests: HashMap<u64, PendingFormat>,
+    /// Format All Files requests for closed files: the file and the text sent, written back if the file is unchanged.
+    disk_format_requests: HashMap<u64, (PathBuf, String)>,
+    /// Format All Files: files still waiting for their formatter, and how many changed so far.
+    format_all: (usize, usize),
     next_format_request: u64,
     plugin_commands: HashMap<String, String>,
     plugin_status: Vec<StatusEntry>,
@@ -758,6 +762,8 @@ impl Workbench {
             plugin_tx: None,
             formatters: Vec::new(),
             format_requests: HashMap::new(),
+            disk_format_requests: HashMap::new(),
+            format_all: (0, 0),
             next_format_request: 1,
             plugin_commands: HashMap::new(),
             plugin_status: Vec::new(),
