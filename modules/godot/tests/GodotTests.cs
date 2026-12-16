@@ -258,7 +258,7 @@ public sealed class GodotTests : IDisposable
         var manifest = Path.Combine(AppContext.BaseDirectory, "..", "..", "module.json");
         var json = JsonNode.Parse(File.ReadAllText(manifest), documentOptions: new() { CommentHandling = System.Text.Json.JsonCommentHandling.Skip })!;
         var languages = json["languages"]!.AsArray();
-        Assert.Equal(2, languages.Count);
+        Assert.Equal(3, languages.Count);
         foreach (var language in languages)
         {
             foreach (var rule in language!["rules"]!.AsArray())

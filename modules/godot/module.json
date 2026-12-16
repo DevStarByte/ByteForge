@@ -4,11 +4,11 @@
   // Document with gdformat (gdtoolkit).
   "id": "byteforge.godot",
   "name": "Godot",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "author": "DevStarByte",
   "authorUrl": "https://github.com/DevStarByte",
   "category": "Languages",
-  "description": "Godot support: GDScript highlighting for .gd files (keywords, annotations, functions, signals, classes and built-in types, strings, StringNames and NodePaths, $nodes, comments, numbers), highlighting for .tscn, .tres, .godot and .import files, file icons, \"Godot: Run Project\" and \"Godot: Run Current Scene\" in a terminal (C# projects are built with dotnet build first), \"Godot: Open Editor\", \"Godot: Check Script\" (goes to the error) and Format Document with gdformat. Needs Godot 4 (godot on PATH or \"godot.executable\") and .NET 10.",
+  "description": "Godot support: GDScript highlighting for .gd files (keywords, annotations, functions, signals, classes and built-in types, strings, StringNames and NodePaths, $nodes, comments, numbers), highlighting for shaders (.gdshader, .gdshaderinc: types, built-ins, uniforms and their hints, render modes) and for .tscn, .tres, .godot and .import files, file icons (also for .gdignore), \"Godot: Run Project\" and \"Godot: Run Current Scene\" in a terminal (C# projects are built with dotnet build first), \"Godot: Open Editor\", \"Godot: Check Script\" (goes to the error) and Format Document with gdformat. Needs Godot 4 (godot on PATH or \"godot.executable\") and .NET 10.",
   "runtime": "dotnet",
   "assembly": "bin/Godot.dll",
   "settings": [
@@ -26,7 +26,14 @@
     {
       "icon": "M6,2H14L20,8V20A2,2 0 0,1 18,22H6A2,2 0 0,1 4,20V4A2,2 0 0,1 6,2Z M14,3.5V8H18.5Z M10,10H14V13H10Z M7,15H10V18H7Z M14,15H17V18H14Z",
       "color": "#478cbf",
-      "extensions": ["tscn", "tres", "godot", "import"]
+      "extensions": ["tscn", "tres", "godot", "import"],
+      // .gdignore: the empty file that keeps Godot from importing its folder.
+      "names": [".gdignore"]
+    },
+    {
+      "icon": "M6,2H14L20,8V20A2,2 0 0,1 18,22H6A2,2 0 0,1 4,20V4A2,2 0 0,1 6,2Z M14,3.5V8H18.5Z M12,10A4,4 0 1,0 12,18A4,4 0 1,0 12,10Z M10.5,11.6A1.1,1.1 0 1,0 10.5,13.8A1.1,1.1 0 1,0 10.5,11.6Z",
+      "color": "#478cbf",
+      "extensions": ["gdshader", "gdshaderinc"]
     }
   ],
   "languages": [
@@ -95,6 +102,40 @@
         {"match": "^([\\w/.:\\-]+)\\s*=", "group": 1, "token": "property name"},
         {"match": "-?\\b\\d+(?:\\.\\d*)?(?:e[+-]?\\d+)?\\b", "token": "number"},
         {"match": "[{}()\\[\\],:=]", "token": "punctuation"}
+      ]
+    },
+    {
+      "id": "gdshader",
+      "name": "Godot Shader",
+      "extensions": ["gdshader", "gdshaderinc"],
+      "lineComment": "//",
+      "detect": [
+        "^shader_type\\s+(spatial|canvas_item|particles|sky|fog)\\s*;",
+        "^render_mode\\s+\\w+",
+        "^\\s*uniform\\s+\\w+\\s+\\w+\\s*(:|=|;)",
+        "^void\\s+(vertex|fragment|light|start|process|sky|fog)\\s*\\(\\s*\\)"
+      ],
+      // Godot's shading language (GLSL ES-like). Block comments are recognized on the line they start on.
+      "rules": [
+        {"match": "^(?:[^\"/]|\"(?:[^\"\\\\]|\\\\.)*\"|/[^/*])*(//.*)$", "group": 1, "token": "comment"},
+        {"match": "/\\*.*?(?:\\*/|$)", "token": "comment"},
+        {"match": "\"(?:[^\"\\\\]|\\\\.)*\"?", "token": "string"},
+        {"match": "^\\s*#\\s*\\w+", "token": "keyword"},
+        {"match": "\\b(if|else|for|while|do|switch|case|default|break|continue|return|discard)\\b", "group": 1, "token": "keyword - control"},
+        {"match": "\\b(shader_type|render_mode|stencil_mode|uniform|varying|const|struct|in|out|inout|global|instance|group_uniforms|flat|smooth|lowp|mediump|highp|precision|true|false)\\b", "group": 1, "token": "keyword"},
+        {"match": "\\b(void|bool|[biu]?vec[234]|int|uint|float|mat[234]|[iu]?sampler2D|[iu]?sampler2DArray|[iu]?sampler3D|samplerCube|samplerCubeArray|samplerExternalOES)\\b", "group": 1, "token": "type"},
+        {"match": "\\bshader_type\\s+([A-Za-z_]\\w*)", "group": 1, "token": "class name"},
+        {"match": "\\bstruct\\s+([A-Za-z_]\\w*)", "group": 1, "token": "class name"},
+        {"match": "\\b(source_color|color_conversion_disabled|hint_\\w+|filter_\\w+|repeat_\\w+|instance_index)\\b", "group": 1, "token": "label name"},
+        {"match": "\\b([A-Z][A-Z0-9_]*)\\b", "group": 1, "token": "constant name"},
+        {"match": "\\b0[xX][0-9A-Fa-f]+[uU]?\\b|\\b\\d+(?:\\.\\d*)?(?:[eE][+-]?\\d+)?[fFuU]?\\b|\\.\\d+(?:[eE][+-]?\\d+)?[fF]?\\b", "token": "number"},
+        {"match": "&&|\\|\\||\\+\\+|--|<<=?|>>=?|[=!<>+\\-*/%&|^~]=?|\\?", "token": "operator"},
+        {"match": "[{}()\\[\\],;:.]", "token": "punctuation"},
+        {"match": "\\brender_mode\\s+(.*)", "group": 1, "token": "property name"},
+        {"match": "\\b(?:uniform|varying)\\s+(?:\\w+\\s+)*?\\w+\\s+([A-Za-z_]\\w*)\\s*[:=;\\[]", "group": 1, "token": "field name"},
+        {"match": "\\b([A-Za-z_]\\w*)\\s*\\(", "group": 1, "token": "method name"},
+        {"match": "\\b\\w+\\s+([A-Za-z_]\\w*)\\s*[=;,)\\[]", "group": 1, "token": "local name"},
+        {"match": "\\.([A-Za-z_]\\w*)", "group": 1, "token": "property name"}
       ]
     }
   ]
