@@ -456,7 +456,7 @@ pub fn read_bake(bytes: &[u8]) -> Result<Vec<Baked>, String> {
         let ni = read_u32(&mut pos)? as usize;
         let ib = bytes.get(pos..pos + ni * 4).ok_or_else(bad)?;
         pos += ni * 4;
-        let indices = ib.chunks_exact(4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+        let indices = ib.as_chunks::<4>().0.iter().map(|b| u32::from_le_bytes(*b)).collect();
         out.push(Baked { path, color, verts, indices });
     }
     Ok(out)
