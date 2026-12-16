@@ -79,13 +79,14 @@ live, and modules written in any language can extend it.
   the arrow keys, copy and paste them as XAML, set properties and hook events (double-click a control: its handler
   in the `.axaml.cs`). Every change is a small edit of the XAML, comments and formatting kept, and typing in the
   XAML shows in the designer at once (the code's caret selects the element it is on)
-- **Godot scene designer:** View Designer (Shift+F7, or the button on the tab) on a `.tscn` shows the scene with
-  its node tree, the canvas and an inspector: 2D scenes and UI as Godot places them (anchors, offsets and
-  containers included), 3D scenes from the top, the front or the side, instanced scenes with their content. Add
-  nodes or instance scenes, duplicate, copy, paste, rename, delete and reparent them (drag in the tree), move them
-  on the canvas (Controls also resize), and edit their properties, a script's exported ones too; drop scenes,
-  pictures and scripts from the explorer onto it. Every change is a small edit of the `.tscn`, the rest of the file
-  kept as Godot wrote it, and typing in the text shows in the designer at once
+- **Godot scene designer** (with the Godot module from the Modules view): View Designer (Shift+F7, or the button
+  on the tab) on a `.tscn` shows the scene with its node tree, the canvas and an inspector: 2D scenes and UI as
+  Godot places them (anchors, offsets and containers included), 3D scenes from the top, the front or the side,
+  instanced scenes with their content. Add nodes or instance scenes, duplicate, copy, paste, rename, delete and
+  reparent them (drag in the tree), move them on the canvas (Controls also resize), and edit their properties, a
+  script's exported ones too; drop scenes, pictures and scripts from the explorer onto it. Every change is a small
+  edit of the `.tscn`, the rest of the file kept as Godot wrote it, and typing in the text shows in the designer
+  at once
 - **Razor preview:** Ctrl+Shift+V (or the eye button on the tab) on a `.razor` component shows the page as a
   browser would draw it, next to its source or in its place, with the app's own stylesheets (Bootstrap and app.css
   from wwwroot, each component's `.razor.css`), inside its layout (`MainLayout` with its nav menu) or alone, at

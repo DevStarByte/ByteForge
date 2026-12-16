@@ -10,8 +10,11 @@ impl Workbench {
     /// Whether a file is a form or user control the designer can open: `Form1.cs` next to a
     /// `Form1.Designer.cs` with InitializeComponent (looked up once per path).
     pub(super) fn is_designable(&mut self, path: &Path) -> bool {
-        if crate::axaml_designer::is_axaml(path) || bf_core::godot::is_scene(path) {
+        if crate::axaml_designer::is_axaml(path) {
             return true;
+        }
+        if bf_core::godot::is_scene(path) {
+            return self.module_designer("godot");
         }
         if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("cs")) {
             return false;

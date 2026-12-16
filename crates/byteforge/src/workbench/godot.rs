@@ -6,8 +6,19 @@ use super::*;
 use crate::godot_designer::{GodotDesigner, GodotEvent};
 
 impl Workbench {
-    /// Opens (or shows) the designer of a Godot scene.
+    /// Whether an installed module that is turned on brings this designer (`godot`).
+    pub(super) fn module_designer(&self, kind: &str) -> bool {
+        let disabled: Vec<String> = self.settings.get("modules.disabled", Vec::new());
+        self.modules.iter().any(|m| !disabled.contains(&m.id) && m.designers.iter().any(|d| d == kind))
+    }
+
+    /// Opens (or shows) the designer of a Godot scene (it comes with the Godot module).
     pub(super) fn open_godot_designer(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.module_designer("godot") {
+            self.log("View Designer: the Godot scene designer comes with the Godot module; install it from the Modules view.");
+            self.show_panel(PanelView::Output, cx);
+            return;
+        }
         if let Some(i) = self.tabs.iter().position(|t| matches!(&t.page, Some(Page::Godot(d)) if bf_core::paths::same_path(&d.read(cx).path, &path))) {
             self.activate(i, window, cx);
             return;
@@ -131,6 +142,17 @@ shape = SubResource("box")
             wb.open_file(file.clone(), None, window, cx);
         });
         cx.run_until_parked();
+        // Without the Godot module there is no designer.
+        cx.dispatch_action(ViewDesigner);
+        cx.run_until_parked();
+        wb.read_with(cx, |wb, _| assert!(!matches!(wb.tabs[wb.active.unwrap()].page, Some(Page::Godot(_)))));
+        let module = guard.dir.join("config/modules/godot");
+        std::fs::create_dir_all(&module).unwrap();
+        std::fs::write(module.join("module.json"), r#"{ "id": "byteforge.godot", "name": "Godot", "designers": ["godot"] }"#).unwrap();
+        wb.update_in(cx, |wb, _, cx| {
+            wb.modules = bf_core::plugins::discover(&wb.paths.user_modules());
+            wb.refresh_module_contributions(cx);
+        });
         cx.dispatch_action(ViewDesigner);
         cx.run_until_parked();
         let designer = wb.read_with(cx, |wb, _| match wb.active.and_then(|i| wb.tabs[i].page.clone()) {

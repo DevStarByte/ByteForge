@@ -58,6 +58,9 @@ pub struct ModuleManifest {
     /// Settings the module reads, listed under Extensions on the settings screen.
     #[serde(default)]
     pub settings: Vec<SettingContribution>,
+    /// ByteForge's designers the module turns on while it's installed and on (`godot`: the Godot scene designer).
+    #[serde(default)]
+    pub designers: Vec<String>,
     #[serde(skip)]
     pub dir: PathBuf,
 }
@@ -532,6 +535,9 @@ mod tests {
         let m: super::ModuleManifest = json5::from_str(r#"{ id: "x.icons", name: "Icons", fileIcons: [{ icon: "M0,0Z", names: ["a"] }] }"#).unwrap();
         assert!(m.command.is_empty());
         assert_eq!(m.file_icons.len(), 1);
+        assert!(m.designers.is_empty());
+        let m: super::ModuleManifest = json5::from_str(r#"{ id: "x.g", name: "G", designers: ["godot"] }"#).unwrap();
+        assert_eq!(m.designers, ["godot"]);
         let m: super::ModuleManifest = json5::from_str(
             r#"{ id: "x.s", name: "S", settings: [{ key: "x.case", title: "Case", type: "string", choices: ["upper", "lower"], default: "upper" }] }"#,
         )

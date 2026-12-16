@@ -3,6 +3,12 @@
 What changed in each version of ByteForge. Versions before 1.0 are betas, published as pre-releases
 on the [Releases](https://github.com/DevStarByte/ByteForge/releases) page.
 
+## 1.16.1
+
+- The Godot scene designer comes with the Godot module (0.4.0 or later from the Modules view) instead of being
+  part of every install: without the module, `.tscn` files have no View Designer. Module manifests can turn on
+  one of ByteForge's designers with `"designers": ["godot"]`.
+
 ## 1.16.0
 
 - Godot scene designer: View Designer (Shift+F7, or the button on the tab) on a `.tscn` shows the scene with its
