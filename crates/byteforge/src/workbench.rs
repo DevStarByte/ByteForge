@@ -104,6 +104,8 @@ enum Page {
     Module(String),
     /// A live preview of this Markdown file.
     Markdown(PathBuf),
+    /// This image file, shown as a picture.
+    Image(PathBuf),
     /// A live preview of this Razor component, drawn like a browser would.
     Razor(PathBuf),
     /// A diff editor (the tab's editor is its new side).

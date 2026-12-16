@@ -3,6 +3,11 @@
 What changed in each version of ByteForge. Versions before 1.0 are betas, published as pre-releases
 on the [Releases](https://github.com/DevStarByte/ByteForge/releases) page.
 
+## 1.15.0
+
+- Images (PNG, JPEG, GIF, BMP, WebP, ICO, TIFF) open in the editor as a picture, scaled down to fit the tab,
+  instead of in the system's default program. SVG files still open as text.
+
 ## 1.14.0
 
 - Edit > Format All Files (also in the command palette) formats every file of the workspace that a formatter

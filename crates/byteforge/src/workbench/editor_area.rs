@@ -122,6 +122,7 @@ impl Workbench {
         match page {
             Some(Page::Module(id)) => self.render_module_page(&id, cx).into_any_element(),
             Some(Page::Markdown(path)) => self.render_markdown_page(&path, cx).into_any_element(),
+            Some(Page::Image(path)) => self.render_image_page(&path, cx).into_any_element(),
             Some(Page::Razor(path)) => self.render_razor_page(&path, cx).into_any_element(),
             Some(Page::Diff(diff)) => diff.into_any_element(),
             Some(Page::Settings) => self.render_settings_page(cx).into_any_element(),

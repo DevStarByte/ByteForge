@@ -8,6 +8,9 @@ impl Workbench {
         if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("resx")) && path.is_file() {
             return self.open_resx(&normalize_path(&path), window, cx);
         }
+        if preview::is_image(&path) && path.is_file() {
+            return self.open_image(normalize_path(&path), window, cx);
+        }
         self.open_file_text(path, at, window, cx);
     }
 
@@ -712,6 +715,22 @@ mod tests {
         });
         let last = bounds(cx, format!("tab-0-{}", names[29]));
         assert!(last.left() >= strip.left() && last.right() <= strip.right() + px(1.), "activated, it is shown: {last:?} in {strip:?}");
+        drop(guard);
+    }
+
+    /// An image opens as a picture page, once, and its tab has no path that saving could overwrite.
+    #[gpui::test]
+    fn an_image_opens_as_a_picture(cx: &mut gpui::TestAppContext) {
+        let (guard, wb, cx) = workbench(cx, "image-tab");
+        let dir = guard.dir.join("ws");
+        open_files(&wb, cx, &dir, &["logo.png"]);
+        wb.update_in(cx, |wb, window, cx| wb.open_file(dir.join("LOGO.PNG"), None, window, cx));
+        cx.run_until_parked();
+        wb.read_with(cx, |wb, _| {
+            assert_eq!(wb.tabs.len(), 1, "opening it again shows its tab");
+            assert!(matches!(&wb.tabs[0].page, Some(Page::Image(p)) if p.ends_with("logo.png")));
+            assert!(wb.tabs[0].path.is_none());
+        });
         drop(guard);
     }
 

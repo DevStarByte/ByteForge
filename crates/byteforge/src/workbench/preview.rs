@@ -16,6 +16,46 @@ use crate::markdown_preview::{self, Pos, Rendered, TaskHandler};
 
 use super::*;
 
+/// Raster images gpui can decode; SVG stays a text file to edit.
+pub(super) fn is_image(path: &Path) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg" | "gif" | "bmp" | "webp" | "ico" | "tif" | "tiff"))
+}
+
+impl Workbench {
+    /// Opens an image file as a picture in a tab of its own (once: opening it again shows that tab).
+    pub(super) fn open_image(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let showing = |t: &Tab| matches!(&t.page, Some(Page::Image(p)) if bf_core::paths::same_path(p, &path));
+        if let Some(ix) = self.tabs.iter().position(showing) {
+            return self.activate(ix, window, cx);
+        }
+        let title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let editor = cx.new(|cx| {
+            let mut e = EditorView::new("", None, cx);
+            e.read_only = true;
+            e
+        });
+        // No tab path: saving must never write the empty editor over the image.
+        self.add_tab(editor, None, title, false, window, cx);
+        if let Some(tab) = self.tabs.last_mut() {
+            tab.page = Some(Page::Image(path));
+        }
+        cx.notify();
+    }
+
+    pub(super) fn render_image_page(&self, path: &Path, cx: &App) -> impl IntoElement + use<> {
+        let t = Theme::global(cx);
+        let muted = t.c("foreground.muted");
+        let name = path.display().to_string();
+        div().size_full().flex().items_center().justify_center().p_4().bg(t.c("editor.background")).child(
+            gpui::img(path.to_path_buf())
+                .max_w_full()
+                .max_h_full()
+                .object_fit(gpui::ObjectFit::ScaleDown)
+                .with_fallback(move || div().text_color(muted).child(format!("Could not show {name} as an image.")).into_any_element()),
+        )
+    }
+}
+
 pub(super) fn is_markdown(path: &Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "md" | "markdown" | "mdown" | "mkd"))
 }
