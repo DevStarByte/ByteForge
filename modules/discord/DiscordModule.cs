@@ -122,8 +122,9 @@ public class DiscordModule : Module
                 {
                     paused = !state.Paused;
                 }
-                Update(s => s.Paused = paused);
+                // Log before Update: Update wakes the sender, whose status line must not overtake this one.
                 DiscordLog(paused ? "paused: your activity is hidden." : "sharing your activity again.");
+                Update(s => s.Paused = paused);
                 break;
             case "discord.reconnect":
                 Update(s => s.RetryNow = true);
