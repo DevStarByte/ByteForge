@@ -252,6 +252,98 @@ public sealed class GodotTests : IDisposable
     }
 
     /// <summary>Every highlight and detect pattern in module.json compiles (.NET's syntax is close to Rust's regex here).</summary>
+    static JsonObject Bake(string scene) => new() { ["type"] = "event", ["name"] = "godotBake", ["path"] = scene };
+
+    /// <summary>Waits (up to 10 s) until one of the files is there; returns it.</summary>
+    static async Task<string> FirstOf(params string[] files)
+    {
+        for (var i = 0; i < 200; i++)
+        {
+            if (files.FirstOrDefault(File.Exists) is { } found)
+            {
+                return found;
+            }
+            await Task.Delay(50);
+        }
+        throw new TimeoutException(string.Join(", ", files));
+    }
+
+    [Fact]
+    public async Task Bakes_a_scene_with_godot_headless_for_the_designer()
+    {
+        var scene = ProjectFile(".godot/byteforge/level-1234.tscn");
+        var output = Path.ChangeExtension(scene, ".bake");
+        // Godot writes the bake (its last argument).
+        var fake = new FakeGodot((program, args) =>
+        {
+            if (program == "godot")
+            {
+                File.WriteAllText(args[^1], "BFGB");
+            }
+            return new(0, "", "");
+        });
+        await using var module = ModuleHarness.Start(fake, ModuleDir);
+        module.Activate(dir, new() { ["godot.executable"] = "godot" });
+        module.Send(Bake(scene));
+        Assert.Equal(output, await FirstOf(output, Path.ChangeExtension(scene, ".err")));
+        var run = Assert.Single(fake.Runs);
+        Assert.Equal(["--headless", "--path", Project, "--script", "res://.godot/byteforge/bake.gd", "--", "res://.godot/byteforge/level-1234.tscn", output], run.Arguments);
+        Assert.Equal(GodotModule.BakeScript, File.ReadAllText(Path.Combine(Project, ".godot", "byteforge", "bake.gd")));
+    }
+
+    [Fact]
+    public async Task Builds_CSharp_for_a_bake_only_when_a_script_changed()
+    {
+        var scene = ProjectFile(".godot/byteforge/level.tscn");
+        var csproj = Path.Combine(Project, "Game.csproj");
+        File.WriteAllText(csproj, "<Project Sdk=\"Godot.NET.Sdk/4.8.0\" />");
+        var script = Path.Combine(Project, "scripts", "Tree.cs");
+        Directory.CreateDirectory(Path.GetDirectoryName(script)!);
+        File.WriteAllText(script, "class Tree {}");
+        Assert.True(GodotModule.CSharpStale(Project, csproj), "never built");
+        var dll = Path.Combine(Project, ".godot", "mono", "temp", "bin", "Debug", "Game.dll");
+        Directory.CreateDirectory(Path.GetDirectoryName(dll)!);
+        File.WriteAllText(dll, "");
+        File.SetLastWriteTimeUtc(script, DateTime.UtcNow.AddMinutes(-5));
+        File.SetLastWriteTimeUtc(csproj, DateTime.UtcNow.AddMinutes(-5));
+        Assert.False(GodotModule.CSharpStale(Project, csproj), "built after the last change");
+        File.SetLastWriteTimeUtc(script, DateTime.UtcNow.AddMinutes(5));
+        Assert.True(GodotModule.CSharpStale(Project, csproj), "a script changed");
+
+        // Stale: dotnet build, then Godot; a failed build stops there and says why.
+        var fake = new FakeGodot((program, args) => program == "dotnet" ? new(1, "Tree.cs(1,1): error CS1002: ; expected\n", "") : new(0, "", ""));
+        await using var module = ModuleHarness.Start(fake, ModuleDir);
+        module.Activate(dir, new() { ["godot.executable"] = "godot" });
+        module.Send(Bake(scene));
+        var err = await FirstOf(Path.ChangeExtension(scene, ".err"));
+        Assert.Contains("dotnet build failed", File.ReadAllText(err));
+        Assert.Contains("CS1002", File.ReadAllText(err));
+        Assert.Equal(["dotnet"], fake.Runs.Select(r => r.Program));
+        Assert.Equal(["build", csproj], fake.Runs[0].Arguments);
+    }
+
+    [Fact]
+    public async Task A_bake_that_fails_says_why()
+    {
+        var scene = ProjectFile(".godot/byteforge/level.tscn");
+        var err = Path.ChangeExtension(scene, ".err");
+        await using (var module = ModuleHarness.Start(new FakeGodot((_, _) => new(1, "", "ERROR: Failed loading resource: res://missing.tscn\n")), ModuleDir))
+        {
+            module.Activate(dir, new() { ["godot.executable"] = "godot" });
+            module.Send(Bake(scene));
+            var text = File.ReadAllText(await FirstOf(err));
+            Assert.Contains("exit code 1", text);
+            Assert.Contains("res://missing.tscn", text);
+        }
+        File.Delete(err);
+        await using (var module = ModuleHarness.Start(new GodotModule(), ModuleDir))
+        {
+            module.Activate(dir);
+            module.Send(Bake(scene));
+            Assert.Equal(GodotModule.NoGodot, File.ReadAllText(await FirstOf(err)));
+        }
+    }
+
     [Fact]
     public void Module_json_patterns_compile()
     {

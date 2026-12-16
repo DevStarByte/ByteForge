@@ -45,8 +45,247 @@ public partial class GodotModule : Module
         {
             EditorPath = message["path"]?.GetValue<string>();
         }
+        else if (name == "godotBake" && message["path"]?.GetValue<string>() is { } scene)
+        {
+            // In the background: the next messages (commands, formatting) don't wait for Godot.
+            LastBake = Task.Run(() => BakeAsync(scene));
+        }
         return Task.CompletedTask;
     }
+
+    // ── the scene designer's 3D view ──
+
+    /// <summary>The last bake started (tests wait on it).</summary>
+    public Task LastBake { get; private set; } = Task.CompletedTask;
+
+    /// <summary>Scenes being baked, and whether another bake was asked for meanwhile.</summary>
+    readonly Dictionary<string, bool> baking = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// ByteForge's scene designer asks for the meshes of a scene (a copy of its text in the project's
+    /// .godot/byteforge folder): Godot loads it headless, lets its scripts build it and writes the meshes to
+    /// <c>scene.bake</c>, or the reason it couldn't to <c>scene.err</c>. A C# project is built first when a script
+    /// changed since the last build. Asked again while it runs, it runs once more afterwards.
+    /// </summary>
+    public async Task BakeAsync(string scene)
+    {
+        lock (baking)
+        {
+            if (baking.ContainsKey(scene))
+            {
+                baking[scene] = true;
+                return;
+            }
+            baking[scene] = false;
+        }
+        while (true)
+        {
+            try
+            {
+                await BakeOnceAsync(scene);
+            }
+            catch (Exception e)
+            {
+                WriteBakeError(scene, e.Message);
+            }
+            lock (baking)
+            {
+                if (!baking[scene])
+                {
+                    baking.Remove(scene);
+                    return;
+                }
+                baking[scene] = false;
+            }
+        }
+    }
+
+    static void WriteBakeError(string scene, string message)
+    {
+        try
+        {
+            File.WriteAllText(Path.ChangeExtension(scene, ".err"), message.Trim());
+        }
+        catch (IOException)
+        {
+        }
+    }
+
+    static string Tail(string text, int lines = 15) => string.Join('\n', text.Trim().Split('\n').TakeLast(lines));
+
+    async Task BakeOnceAsync(string scene)
+    {
+        var err = Path.ChangeExtension(scene, ".err");
+        var output = Path.ChangeExtension(scene, ".bake");
+        File.Delete(err);
+        if (ProjectDir(scene, Workspace) is not { } project)
+        {
+            WriteBakeError(scene, NoProject);
+            return;
+        }
+        if (Godot() is not { } godot)
+        {
+            WriteBakeError(scene, NoGodot);
+            return;
+        }
+        if (CSharpProject(project) is { } csproj && CSharpStale(project, csproj))
+        {
+            var build = await RunAsync("dotnet", ["build", csproj], null, project);
+            if (build.ExitCode != 0)
+            {
+                WriteBakeError(scene, "dotnet build failed:\n" + Tail(build.Output + build.Error));
+                return;
+            }
+        }
+        var script = Path.Combine(project, ".godot", "byteforge", "bake.gd");
+        Directory.CreateDirectory(Path.GetDirectoryName(script)!);
+        if (!File.Exists(script) || File.ReadAllText(script) != BakeScript)
+        {
+            File.WriteAllText(script, BakeScript);
+        }
+        var started = DateTime.UtcNow;
+        var run = await RunAsync(godot, ["--headless", "--path", project, "--script", ResPath(project, script), "--", ResPath(project, scene), output], null, project);
+        if (!File.Exists(output) || File.GetLastWriteTimeUtc(output) < started.AddSeconds(-2))
+        {
+            WriteBakeError(scene, $"Godot couldn't build the scene (exit code {run.ExitCode}):\n" + Tail(run.Output + run.Error));
+        }
+    }
+
+    /// <summary>Whether a C# script (or the project file) is newer than the assembly Godot last built.</summary>
+    public static bool CSharpStale(string project, string csproj)
+    {
+        var dll = Path.Combine(project, ".godot", "mono", "temp", "bin", "Debug", Path.GetFileNameWithoutExtension(csproj) + ".dll");
+        if (!File.Exists(dll))
+        {
+            return true;
+        }
+        var built = File.GetLastWriteTimeUtc(dll);
+        if (File.GetLastWriteTimeUtc(csproj) > built)
+        {
+            return true;
+        }
+        var skip = new[] { ".godot", ".git", "bin", "obj", "addons" };
+        var dirs = new Stack<string>([project]);
+        while (dirs.TryPop(out var dir))
+        {
+            foreach (var sub in Directory.EnumerateDirectories(dir))
+            {
+                if (!skip.Contains(Path.GetFileName(sub), StringComparer.OrdinalIgnoreCase))
+                {
+                    dirs.Push(sub);
+                }
+            }
+            if (Directory.EnumerateFiles(dir, "*.cs").Any(f => File.GetLastWriteTimeUtc(f) > built))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The GDScript Godot runs for a bake: it loads the scene, waits two frames for its scripts, and writes every
+    /// visible mesh (MeshInstance3D, CSG, MultiMesh) relative to the node of the scene file it belongs to, with
+    /// its material's color. The format is ByteForge's (bf_core::godot::read_bake).
+    /// </summary>
+    public const string BakeScript = """
+# ByteForge's Godot scene designer: loads a scene, lets its scripts build it, and writes its meshes, each
+# relative to the node of the scene file it belongs to (so the designer can move them with that node).
+extends SceneTree
+
+func _initialize():
+	var args = OS.get_cmdline_user_args()
+	var packed = load(args[0])
+	if packed == null:
+		printerr("ByteForge bake: can't load ", args[0])
+		quit(2)
+		return
+	var root = packed.instantiate()
+	get_root().add_child(root)
+	await process_frame
+	await process_frame
+	var parts = []
+	for n in _all(root):
+		if not (n is VisualInstance3D) or not n.is_visible_in_tree():
+			continue
+		if n is MeshInstance3D and n.mesh:
+			for s in n.mesh.get_surface_count():
+				parts.append([n, Transform3D.IDENTITY, n.mesh, s, _material(n, n.mesh, s)])
+		elif n is CSGShape3D and n.is_root_shape():
+			var m = n.get_meshes()
+			if m.size() == 2 and m[1]:
+				for s in m[1].get_surface_count():
+					parts.append([n, m[0], m[1], s, n.material_override if n.material_override else m[1].surface_get_material(s)])
+		elif n is MultiMeshInstance3D and n.multimesh and n.multimesh.mesh:
+			var mm = n.multimesh
+			var count = mm.instance_count if mm.visible_instance_count < 0 else mm.visible_instance_count
+			for i in min(count, 2000):
+				for s in mm.mesh.get_surface_count():
+					parts.append([n, mm.get_instance_transform(i), mm.mesh, s, n.material_override if n.material_override else mm.mesh.surface_get_material(s)])
+	var written = 0
+	var buf = StreamPeerBuffer.new()
+	for p in parts:
+		var node = p[0]
+		var mesh = p[2]
+		if mesh is ArrayMesh and mesh.surface_get_primitive_type(p[3]) != Mesh.PRIMITIVE_TRIANGLES:
+			continue
+		var a = mesh.surface_get_arrays(p[3])
+		if a.is_empty() or a[Mesh.ARRAY_VERTEX] == null or a[Mesh.ARRAY_VERTEX].is_empty():
+			continue
+		var owner = node
+		while owner != root and owner.owner != root:
+			owner = owner.get_parent()
+		var to_owner = node.global_transform * p[1]
+		if owner is Node3D:
+			to_owner = owner.global_transform.affine_inverse() * to_owner
+		var verts: PackedVector3Array = to_owner * a[Mesh.ARRAY_VERTEX]
+		var idx = a[Mesh.ARRAY_INDEX]
+		var path = str(root.get_path_to(owner)).to_utf8_buffer()
+		buf.put_32(path.size())
+		buf.put_data(path)
+		buf.put_32(_color(p[4]).to_rgba32())
+		buf.put_32(verts.size())
+		buf.put_data(verts.to_byte_array())
+		if idx == null:
+			buf.put_32(0)
+		else:
+			buf.put_32(idx.size())
+			buf.put_data(idx.to_byte_array())
+		written += 1
+	var f = FileAccess.open(args[1] + ".tmp", FileAccess.WRITE)
+	f.store_buffer("BFGB".to_ascii_buffer())
+	f.store_32(1)
+	f.store_32(written)
+	f.store_buffer(buf.data_array)
+	f.close()
+	DirAccess.remove_absolute(args[1])
+	DirAccess.rename_absolute(args[1] + ".tmp", args[1])
+	root.free()
+	quit()
+
+func _material(n, mesh, s):
+	if n.material_override:
+		return n.material_override
+	var m = n.get_surface_override_material(s)
+	return m if m else mesh.surface_get_material(s)
+
+func _color(m):
+	if m is BaseMaterial3D:
+		return m.albedo_color
+	if m is ShaderMaterial:
+		for key in ["albedo", "albedo_color", "color", "base_color"]:
+			var v = m.get_shader_parameter(key)
+			if v is Color:
+				return v
+	return Color(0.8, 0.8, 0.8)
+
+func _all(n):
+	var out = [n]
+	for c in n.get_children(true):
+		out.append_array(_all(c))
+	return out
+
+""";
 
     /// <summary>Runs a program to its end; tests override it.</summary>
     protected virtual Task<ProcessResult> RunAsync(string program, IReadOnlyList<string> arguments, string? input, string? workingDirectory) =>
