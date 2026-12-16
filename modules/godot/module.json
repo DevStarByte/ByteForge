@@ -1,0 +1,101 @@
+{
+  // Godot for ByteForge: highlighting for GDScript and Godot's scene / resource / project files, file icons,
+  // commands to run the project or the open scene, open the Godot editor and check a script, and Format
+  // Document with gdformat (gdtoolkit).
+  "id": "byteforge.godot",
+  "name": "Godot",
+  "version": "0.2.0",
+  "author": "DevStarByte",
+  "authorUrl": "https://github.com/DevStarByte",
+  "category": "Languages",
+  "description": "Godot support: GDScript highlighting for .gd files (keywords, annotations, functions, signals, classes and built-in types, strings, StringNames and NodePaths, $nodes, comments, numbers), highlighting for .tscn, .tres, .godot and .import files, file icons, \"Godot: Run Project\" and \"Godot: Run Current Scene\" in a terminal (C# projects are built with dotnet build first), \"Godot: Open Editor\", \"Godot: Check Script\" (goes to the error) and Format Document with gdformat. Needs Godot 4 (godot on PATH or \"godot.executable\") and .NET 10.",
+  "runtime": "dotnet",
+  "assembly": "bin/Godot.dll",
+  "settings": [
+    {"key": "godot.executable", "title": "Godot executable", "type": "string", "default": "",
+     "description": "Path to the Godot 4 executable (empty: godot, godot4 or godot-mono on PATH). On Windows, use the _console.exe build so script checks can read its output."},
+    {"key": "godot.gdformatPath", "title": "gdformat path", "type": "string", "default": "",
+     "description": "Path to gdformat from gdtoolkit (empty: found on PATH; pip install gdtoolkit)."}
+  ],
+  "fileIcons": [
+    {
+      "icon": "M6,2H14L20,8V20A2,2 0 0,1 18,22H6A2,2 0 0,1 4,20V4A2,2 0 0,1 6,2Z M14,3.5V8H18.5Z M8,12H16A2,2 0 0,1 18,14V16A2,2 0 0,1 16,18H8A2,2 0 0,1 6,16V14A2,2 0 0,1 8,12Z M10,14A1,1 0 1,0 10,16A1,1 0 1,0 10,14Z M14,14A1,1 0 1,0 14,16A1,1 0 1,0 14,14Z",
+      "color": "#478cbf",
+      "extensions": ["gd"]
+    },
+    {
+      "icon": "M6,2H14L20,8V20A2,2 0 0,1 18,22H6A2,2 0 0,1 4,20V4A2,2 0 0,1 6,2Z M14,3.5V8H18.5Z M10,10H14V13H10Z M7,15H10V18H7Z M14,15H17V18H14Z",
+      "color": "#478cbf",
+      "extensions": ["tscn", "tres", "godot", "import"]
+    }
+  ],
+  "languages": [
+    {
+      "id": "gdscript",
+      "name": "GDScript",
+      "extensions": ["gd"],
+      "lineComment": "#",
+      // Recognizes GDScript in an untitled editor: each pattern that matches counts once.
+      "detect": [
+        "^extends\\s+[A-Za-z_][\\w.]*\\s*$",
+        "^class_name\\s+[A-Za-z_]\\w*",
+        "^(static\\s+)?func\\s+[A-Za-z_]\\w*\\s*\\(.*\\)\\s*(->\\s*[\\w\\[\\]]+\\s*)?:\\s*$",
+        "^@(tool|export\\w*|onready)\\b",
+        "^\\s*var\\s+[A-Za-z_]\\w*\\s*(:=|:\\s*[A-Za-z_])"
+      ],
+      // Applied per line; where matches overlap, the earlier rule wins. Comments and strings come first so
+      // nothing inside them is highlighted as code; operators and punctuation come before parameters so a
+      // function's parameter list colors only its names.
+      "rules": [
+        {"match": "^(?:[^\"'#]|\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*')*(#.*)$", "group": 1, "token": "comment"},
+        {"match": "[&^r]?\"\"\".*?(?:\"\"\"|$)", "token": "string"},
+        {"match": "\\\\(?:u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{6}|.)", "token": "string - escape character"},
+        {"match": "[&^r]?\"(?:[^\"\\\\]|\\\\.)*\"?", "token": "string"},
+        {"match": "[&^r]?'(?:[^'\\\\]|\\\\.)*'?", "token": "string"},
+        {"match": "(?:^|[^\\w)\\]])([$%][A-Za-z_][\\w/]*)", "group": 1, "token": "field name"},
+        {"match": "@[A-Za-z_]\\w*", "token": "keyword"},
+        {"match": "\\b(if|elif|else|for|while|match|when|break|continue|pass|return|await|yield)\\b", "group": 1, "token": "keyword - control"},
+        {"match": "\\b(func|class|class_name|extends|var|const|enum|signal|static|is|in|as|and|or|not|true|false|null|preload|breakpoint|super|tool|onready|export)\\b", "group": 1, "token": "keyword"},
+        {"match": "\\bself\\b", "token": "parameter name"},
+        {"match": "\\b(void|bool|int|float|String|StringName|NodePath|Array|Dictionary|Variant|Callable|Signal|Object|PackedByteArray|PackedInt32Array|PackedInt64Array|PackedFloat32Array|PackedFloat64Array|PackedStringArray|PackedVector2Array|PackedVector3Array|PackedVector4Array|PackedColorArray)\\b", "group": 1, "token": "type"},
+        {"match": "\\b(PI|TAU|INF|NAN)\\b", "group": 1, "token": "constant name"},
+        {"match": "\\bfunc\\s+([A-Za-z_]\\w*)", "group": 1, "token": "method name"},
+        {"match": "\\bsignal\\s+([A-Za-z_]\\w*)", "group": 1, "token": "method name"},
+        {"match": "\\b(?:class_name|class|extends)\\s+([A-Za-z_]\\w*)", "group": 1, "token": "class name"},
+        {"match": "\\b([A-Z][A-Z0-9_]+)\\b", "group": 1, "token": "constant name"},
+        {"match": "\\b([A-Z]\\w*)\\b", "group": 1, "token": "class name"},
+        {"match": "\\b0[xX][0-9A-Fa-f_]+\\b|\\b0[bB][01_]+\\b|\\b\\d[\\d_]*(?:\\.[\\d_]*)?(?:[eE][+-]?\\d+)?\\b|\\.\\d[\\d_]*(?:[eE][+-]?\\d+)?\\b", "token": "number"},
+        {"match": "->|:=|\\*\\*=?|<<=?|>>=?|[=!<>+\\-*/%&|^~]=?", "token": "operator"},
+        {"match": "[{}()\\[\\],;:.]", "token": "punctuation"},
+        {"match": "\\bfunc\\b[^(]*\\(([^)]*)\\)", "group": 1, "token": "parameter name"},
+        {"match": "\\b(?:var|const|for)\\s+([A-Za-z_]\\w*)", "group": 1, "token": "local name"},
+        {"match": "\\b([A-Za-z_]\\w*)\\s*\\(", "group": 1, "token": "method name"},
+        {"match": "\\.([A-Za-z_]\\w*)", "group": 1, "token": "property name"}
+      ]
+    },
+    {
+      "id": "godot-resource",
+      "name": "Godot Resource",
+      "extensions": ["tscn", "tres", "godot", "import"],
+      "lineComment": ";",
+      "detect": [
+        "^\\[gd_(scene|resource)\\b",
+        "^\\[(ext|sub)_resource\\b",
+        "^\\[node\\s+name=",
+        "^config_version=\\d+"
+      ],
+      "rules": [
+        {"match": "^\\s*(;.*)$", "group": 1, "token": "comment"},
+        {"match": "&?\"(?:[^\"\\\\]|\\\\.)*\"?", "token": "string"},
+        {"match": "^\\[([A-Za-z_]\\w*)", "group": 1, "token": "keyword"},
+        {"match": "\\b(true|false|null)\\b", "group": 1, "token": "keyword"},
+        {"match": "\\b(ExtResource|SubResource)\\b", "group": 1, "token": "method name"},
+        {"match": "\\b([A-Z]\\w*)\\s*\\(", "group": 1, "token": "class name"},
+        {"match": "\\s([A-Za-z_]\\w*)=", "group": 1, "token": "field name"},
+        {"match": "^([\\w/.:\\-]+)\\s*=", "group": 1, "token": "property name"},
+        {"match": "-?\\b\\d+(?:\\.\\d*)?(?:e[+-]?\\d+)?\\b", "token": "number"},
+        {"match": "[{}()\\[\\],:=]", "token": "punctuation"}
+      ]
+    }
+  ]
+}
