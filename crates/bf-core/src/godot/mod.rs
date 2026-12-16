@@ -4,6 +4,7 @@
 
 mod catalog;
 mod layout;
+mod raster;
 mod values;
 #[cfg(test)]
 mod tests;
@@ -14,6 +15,7 @@ use std::path::{Path, PathBuf};
 
 pub use catalog::*;
 pub use layout::*;
+pub use raster::*;
 pub use values::*;
 
 /// `key = value` in a section; the value is kept as written (it may span lines).

@@ -81,8 +81,9 @@ live, and modules written in any language can extend it.
   XAML shows in the designer at once (the code's caret selects the element it is on)
 - **Godot scene designer** (with the Godot module from the Modules view): View Designer (Shift+F7, or the button
   on the tab) on a `.tscn` shows the scene with its node tree, the canvas and an inspector: 2D scenes and UI as
-  Godot places them (anchors, offsets and containers included), 3D scenes from the top, the front or the side,
-  instanced scenes with their content. Add nodes or instance scenes, duplicate, copy, paste, rename, delete and
+  Godot places them (anchors, offsets and containers included), 3D scenes in a 3D view with an orbit camera and a
+  move gizmo (Godot builds the scene in the background, so geometry made by scripts and imported models shows
+  too) or from the top, the front or the side, instanced scenes with their content. Add nodes or instance scenes, duplicate, copy, paste, rename, delete and
   reparent them (drag in the tree), move them on the canvas (Controls also resize), and edit their properties, a
   script's exported ones too; drop scenes, pictures and scripts from the explorer onto it. Every change is a small
   edit of the `.tscn`, the rest of the file kept as Godot wrote it, and typing in the text shows in the designer
@@ -239,9 +240,10 @@ themes and modules in that folder (to try a theme or a build without touching yo
   are set up in code (not in the `.resx` files).
 - The Avalonia designer draws controls itself, in the Fluent theme's sizes and colors: styles, resources, control
   templates and bindings aren't applied (a binding shows as written), and custom controls show as a named box.
-- The Godot scene designer draws scenes itself, without running Godot: 3D nodes are outlines seen from one side
-  (imported models, and geometry made by scripts at run time, show as markers), themes and styles aren't applied
-  to UI, rotated Controls are drawn unrotated, and split containers are shown halved. A node keeps its local
+- The Godot scene designer draws scenes itself: the 3D view is flat shaded under one light (no textures, shaders,
+  shadows or the scene's own lights; a material shows its albedo color), geometry made by scripts and imported
+  models need Godot and the Godot module 0.5.0 (until Godot has built the scene they're markers), and in UI,
+  themes and styles aren't applied, rotated Controls are drawn unrotated, and split containers are shown halved. A node keeps its local
   position when it's reparented, and copies pasted from another scene keep only that scene's external resources.
 - The Razor preview draws the page itself, without running the app: no JavaScript, and an expression shows its
   value only when it comes from a literal (`int count = 0;`, a parameter given as text); others show as code. Each

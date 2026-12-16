@@ -81,6 +81,16 @@ impl Workbench {
                 let path = view.read(cx).path.clone();
                 self.open_file(path, line.map(|line| Point { line, col: 0 }), window, cx);
             }
+            GodotEvent::Bake(scene) => {
+                let mut sent = false;
+                for p in self.plugins.iter().filter(|p| p.manifest.designers.iter().any(|d| d == "godot")) {
+                    p.event("godotBake", Some(scene));
+                    sent = true;
+                }
+                if !sent {
+                    view.update(cx, |d, cx| d.bake_unavailable(cx));
+                }
+            }
             GodotEvent::Open(file) => {
                 if bf_core::godot::is_scene(file) {
                     self.open_godot_designer(file.clone(), window, cx);
@@ -216,5 +226,103 @@ shape = SubResource("box")
         code_editor.update(cx, |e, cx| e.replace_text_minimal(&now.replace("name=\"Body\"", "name=\"Hero\""), cx));
         cx.run_until_parked();
         designer.read_with(cx, |d, _| assert!(d.model().unwrap().nodes.iter().any(|n| n.path == "Player/Hero")));
+    }
+
+    const WORLD: &str = r#"[gd_scene format=3]
+
+[sub_resource type="BoxMesh" id="box"]
+size = Vector3(2, 2, 2)
+
+[node name="World" type="Node3D"]
+
+[node name="Crate" type="MeshInstance3D" parent="."]
+mesh = SubResource("box")
+
+[node name="Spawn" type="Marker3D" parent="."]
+position = Vector3(4, 0, 0)
+
+[node name="Tree" type="Node3D" parent="."]
+position = Vector3(-4, 0, 0)
+"#;
+
+    /// A 3D scene opens in the 3D view: a click selects what's under it, the gizmo's X arrow moves it along X,
+    /// a marker selects a node without geometry, and Godot's bake (here: given directly) draws what the scripts
+    /// built, moving with its node.
+    #[gpui::test]
+    fn designs_a_godot_scene_in_3d(cx: &mut gpui::TestAppContext) {
+        let (guard, wb, cx) = workbench(cx, "godot-3d");
+        let dir = guard.dir.join("game");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("project.godot"), "config_version=5\n").unwrap();
+        let file = dir.join("world.tscn");
+        std::fs::write(&file, WORLD).unwrap();
+        let module = guard.dir.join("config/modules/godot");
+        std::fs::create_dir_all(&module).unwrap();
+        std::fs::write(module.join("module.json"), r#"{ "id": "byteforge.godot", "name": "Godot", "designers": ["godot"] }"#).unwrap();
+        wb.update_in(cx, |wb, window, cx| {
+            wb.modules = bf_core::plugins::discover(&wb.paths.user_modules());
+            wb.refresh_module_contributions(cx);
+            wb.open_folder(dir.clone(), window, cx);
+            wb.open_godot_designer(file.clone(), window, cx);
+        });
+        cx.run_until_parked();
+        let designer = wb.read_with(cx, |wb, _| match wb.active.and_then(|i| wb.tabs[i].page.clone()) {
+            Some(Page::Godot(d)) => d,
+            _ => panic!("the active tab is the Godot designer"),
+        });
+        designer.read_with(cx, |d, _| assert_eq!(d.mode(), bf_core::godot::Mode::Perspective));
+        let text = |wb: &Entity<Workbench>, cx: &mut gpui::VisualTestContext| {
+            wb.read_with(cx, |wb, cx| wb.tabs.iter().find(|t| matches!(t.page, Some(Page::Godot(_)))).unwrap().editor.read(cx).state.buffer.text())
+        };
+        bounds(cx, "godot-view");
+        designer.update(cx, |_, cx| cx.notify());
+        cx.run_until_parked();
+        bounds(cx, "godot-view");
+        // The module isn't running here: the view says so and draws what the file describes.
+        cx.executor().advance_clock(std::time::Duration::from_secs(1));
+        cx.run_until_parked();
+        designer.read_with(cx, |d, _| assert!(d.bake_status().is_some_and(|m| m.contains("isn't running")), "{:?}", d.bake_status()));
+
+        // Click the crate.
+        let at = designer.read_with(cx, |d, _| d.window_point3([0.0, 0.0, 0.0])).unwrap();
+        cx.simulate_click(at, gpui::Modifiers::none());
+        cx.run_until_parked();
+        designer.read_with(cx, |d, _| assert_eq!(d.selected_path(), Some("Crate"), "{:?}", d.message()));
+
+        // Drag the gizmo's X arrow (it reaches 80 px), grabbed 40 px out, by what's 1 m further along X there.
+        let (g, grab, to) = designer.read_with(cx, |d, _| {
+            let (o, half) = (d.window_point3([0.0; 3]).unwrap(), d.window_point3([0.5, 0.0, 0.0]).unwrap());
+            let per_meter = f32::from((half.x - o.x).abs().max((half.y - o.y).abs())) * 2.0;
+            let g = 40.0 / per_meter;
+            (g, d.window_point3([g, 0.0, 0.0]).unwrap(), d.window_point3([g + 1.0, 0.0, 0.0]).unwrap())
+        });
+        assert!(g > 0.0);
+        cx.simulate_mouse_down(grab, MouseButton::Left, gpui::Modifiers::none());
+        cx.simulate_mouse_move(grab + (to - grab) / 2.0, Some(MouseButton::Left), gpui::Modifiers::none());
+        cx.simulate_mouse_move(to, Some(MouseButton::Left), gpui::Modifiers::none());
+        cx.simulate_mouse_up(to, MouseButton::Left, gpui::Modifiers::none());
+        cx.run_until_parked();
+        let moved = text(&wb, cx);
+        let line = moved.lines().find(|l| l.starts_with("position = Vector3(") && !l.contains("(4, 0, 0)") && !l.contains("(-4, 0, 0)")).unwrap_or_else(|| panic!("{moved}"));
+        let nums: Vec<f32> = line.trim_start_matches("position = Vector3(").trim_end_matches(')').split(", ").map(|n| n.parse().unwrap()).collect();
+        assert!((nums[0] - 1.0).abs() < 0.01 && nums[1] == 0.0 && nums[2] == 0.0, "1 m along X: {line}");
+        cx.press("ctrl-z");
+        cx.run_until_parked();
+
+        // The spawn point has no geometry: a marker, which selects it.
+        let at = designer.read_with(cx, |d, _| d.window_point3([4.0, 0.0, 0.0])).unwrap();
+        cx.simulate_click(at, gpui::Modifiers::none());
+        cx.run_until_parked();
+        designer.read_with(cx, |d, _| assert_eq!(d.selected_path(), Some("Spawn")));
+
+        // Godot's bake: a box the tree's script built, around the tree's origin. It's drawn where the tree is
+        // and picks the tree.
+        let (verts, indices) = bf_core::godot::solid("BoxMesh", &|_| None).unwrap();
+        designer.update(cx, |d, cx| d.set_baked(vec![bf_core::godot::Baked { path: "Tree".into(), color: 0x308030ff, verts, indices }], cx));
+        cx.run_until_parked();
+        let at = designer.read_with(cx, |d, _| d.window_point3([-4.0, 0.0, 0.0])).unwrap();
+        cx.simulate_click(at, gpui::Modifiers::none());
+        cx.run_until_parked();
+        designer.read_with(cx, |d, _| assert_eq!(d.selected_path(), Some("Tree")));
     }
 }

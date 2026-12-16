@@ -25,6 +25,8 @@ bf-dap.workspace = true
 alacritty_terminal = "0.26"
 pulldown-cmark = { version = "0.13.6", default-features = false }
 trash = "5"
+# The 3D view hands its rendered picture to GPUI as an image (the version GPUI uses).
+image = { version = "0.25", default-features = false }
 
 # Compile the Metal shaders at startup instead of at build time, so building needs no Metal toolchain
 # (recent Xcode versions ship it as a separate download).

@@ -286,3 +286,148 @@ fn project_paths() {
     assert_eq!(viewport_size(None), (1152.0, 648.0));
     let _ = std::fs::remove_dir_all(dir);
 }
+
+const WORLD: &str = r#"[gd_scene format=3]
+
+[sub_resource type="BoxMesh" id="box"]
+size = Vector3(2, 2, 2)
+
+[sub_resource type="StandardMaterial3D" id="red"]
+albedo_color = Color(1, 0, 0, 1)
+
+[sub_resource type="SphereShape3D" id="ball"]
+
+[node name="World" type="Node3D"]
+
+[node name="Holder" type="Node3D" parent="."]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 10, 0, 0)
+
+[node name="Crate" type="MeshInstance3D" parent="Holder"]
+position = Vector3(0, 1, 0)
+mesh = SubResource("box")
+material_override = SubResource("red")
+
+[node name="Area" type="Area3D" parent="."]
+
+[node name="Shape" type="CollisionShape2D" parent="Area"]
+
+[node name="Ball" type="CollisionShape3D" parent="Area"]
+shape = SubResource("ball")
+
+[node name="Wall" type="CSGBox3D" parent="."]
+size = Vector3(4, 3, 0.5)
+"#;
+
+#[test]
+fn primitives_are_closed_triangle_meshes() {
+    let none = |_: &str| None;
+    for kind in ["BoxMesh", "SphereMesh", "CylinderMesh", "CapsuleMesh", "TorusMesh", "PrismMesh", "PlaneMesh", "QuadMesh", "CSGCylinder3D", "CapsuleShape3D"] {
+        let (verts, indices) = solid(kind, &none).unwrap_or_else(|| panic!("{kind}"));
+        assert!(!indices.is_empty() && indices.len() % 3 == 0, "{kind}");
+        assert!(indices.iter().all(|&i| (i as usize) < verts.len()), "{kind}");
+    }
+    let (verts, indices) = solid("BoxMesh", &|k| (k == "size").then(|| Value::parse("Vector3(2, 4, 6)").unwrap())).unwrap();
+    assert_eq!((verts.len(), indices.len()), (8, 36));
+    assert!(verts.contains(&[1.0, 2.0, 3.0]) && verts.contains(&[-1.0, -2.0, -3.0]));
+    assert!(solid("ArrayMesh", &none).is_none());
+}
+
+#[test]
+fn the_perspective_layout_gives_solids_relative_to_their_nodes() {
+    let s = Scene::parse(WORLD).unwrap();
+    let lay = ctx_layout(&s, Mode::Perspective);
+    let crate_ = s.nodes.iter().position(|n| n.name == "Crate").unwrap();
+    let part = lay.parts.iter().find(|p| p.node == crate_).unwrap();
+    // In the crate's own coordinates: the box around its origin, red.
+    assert_eq!(part.color, 0xff0000ff);
+    assert!(part.verts.iter().all(|v| v.iter().all(|c| (c.abs() - 1.0).abs() < 1e-4)), "{:?}", part.verts);
+    // Its global transform: the holder's turn and place, then up 1.
+    let g = global3(&lay, crate_).unwrap();
+    let o = g.apply([0.0; 3]);
+    assert!((o[0] - 10.0).abs() < 1e-4 && (o[1] - 1.0).abs() < 1e-4 && o[2].abs() < 1e-4, "{o:?}");
+    let x = g.apply_vector([1.0, 0.0, 0.0]);
+    assert!((x[2] + 1.0).abs() < 1e-4, "turned 90 degrees: {x:?}");
+    // The collision shape is drawn as lines, the CSG box solid; a 2D shape under a 3D node isn't.
+    let ball = s.nodes.iter().position(|n| n.name == "Ball").unwrap();
+    assert!(lay.parts.iter().any(|p| p.node == ball && p.wire));
+    let wall = s.nodes.iter().position(|n| n.name == "Wall").unwrap();
+    assert!(lay.parts.iter().any(|p| p.node == wall && !p.wire && p.color == 0xb8bec8ff));
+    assert_eq!(lay.parts.len(), 3);
+    // Moving the crate 2 m along world X: the holder is turned, so that's its local -Z... in the crate's parent's
+    // coordinates, which is the holder: x world = -z local.
+    let changes = move3d_changes(&s, &lay, crate_, [2.0, 0.0, 0.0], None);
+    assert_eq!(changes, vec![("position".to_owned(), Some("Vector3(0, 1, 2)".to_owned()))]);
+    let snapped = move3d_changes(&s, &lay, crate_, [0.3, 0.0, 0.0], Some(0.25));
+    assert_eq!(snapped, vec![("position".to_owned(), Some("Vector3(0, 1, 0.25)".to_owned()))]);
+    // A point dropped at world (10, 0, 5) is (-5, 0, 0) in the holder.
+    let holder = s.nodes.iter().position(|n| n.name == "Holder").unwrap();
+    assert_eq!(local_point3(&lay, &s, holder, [10.0, 0.0, 5.0]), Some(vec![("position".to_owned(), "Vector3(-5, 0, 0)".to_owned())]));
+}
+
+#[test]
+fn the_camera_projects_and_casts_rays_alike() {
+    let cam = Camera { target: [1.0, 0.0, -2.0], yaw: 0.4, pitch: 0.7, dist: 12.0, fov: 1.0 };
+    let (w, h) = (640.0, 400.0);
+    // The target is in the middle.
+    let (x, y, z) = cam.project(cam.target, w, h).unwrap();
+    assert!((x - 320.0).abs() < 1e-3 && (y - 200.0).abs() < 1e-3 && (z - 12.0).abs() < 1e-3);
+    for (px, py) in [(100.0, 300.0), (500.0, 350.0), (320.0, 220.0)] {
+        let g = cam.ground(px, py, w, h, 0.0).unwrap();
+        assert!(g[1].abs() < 1e-4);
+        let (qx, qy, _) = cam.project(g, w, h).unwrap();
+        assert!((qx - px).abs() < 0.05 && (qy - py).abs() < 0.05, "{px},{py} -> {qx},{qy}");
+    }
+    // Behind the camera: not on the picture.
+    assert!(cam.project(cam.eye(), w, h).is_none());
+}
+
+#[test]
+fn renders_what_is_in_front_with_ids_for_picking() {
+    let (verts, indices) = solid("BoxMesh", &|_| None).unwrap();
+    let near = M34 { m: M34::IDENTITY.m, o: [0.0, 0.0, 0.0] };
+    let far = M34 { m: M34::IDENTITY.m, o: [0.0, 0.0, -6.0] };
+    let items = [
+        Item { verts: &verts, indices: &indices, xf: far, color: 0x0000ffff, id: 2, wire: false },
+        Item { verts: &verts, indices: &indices, xf: near, color: 0xff0000ff, id: 1, wire: false },
+    ];
+    let style = Style { sky_top: 0x203040ff, sky_bottom: 0x405060ff, grid: 0xffffff30, axis_x: 0xff0000ff, axis_z: 0x0000ffff, selection: 0xffcc00ff };
+    // Looking from +Z at the near box (1 m, 12 px across here), the far one hidden behind it.
+    let cam = Camera { target: [0.0, 0.0, 0.0], yaw: 0.0, pitch: 0.0, dist: 5.0, fov: 1.0 };
+    let img = render(&items, &cam, 200, 120, &style, 0);
+    assert_eq!(img.id_at(100, 60), 1);
+    assert_eq!(img.id_at(2, 2), 0);
+    let px = |x: usize, y: usize| &img.bgra[(y * 200 + x) * 4..(y * 200 + x) * 4 + 4];
+    assert!(px(100, 55)[2] > 100 && px(100, 55)[0] < 30, "red, shaded: {:?}", px(100, 55));
+    assert_eq!(px(100, 2)[3], 255);
+    // Selected: tinted and outlined.
+    let img = render(&items, &cam, 200, 120, &style, 1);
+    let edge = (0..200).find(|&x| img.id_at(x, 60) == 1).unwrap();
+    assert_eq!(&img.bgra[(60 * 200 + edge) * 4..(60 * 200 + edge) * 4 + 3], &[0x00, 0xcc, 0xff]);
+    // The camera inside the near box: its faces behind the camera are clipped, the far box shows.
+    let inside = Camera { target: [0.0, 0.0, -1.0], yaw: 0.0, pitch: 0.0, dist: 1.0, fov: 1.0 };
+    let img = render(&items[..1], &inside, 200, 120, &style, 0);
+    assert_eq!(img.id_at(100, 60), 2);
+}
+
+#[test]
+fn reads_a_bake() {
+    let mut b = b"BFGB".to_vec();
+    let u = |v: u32, b: &mut Vec<u8>| b.extend(v.to_le_bytes());
+    u(1, &mut b);
+    u(1, &mut b);
+    u(10, &mut b);
+    b.extend(b"Trees/Tree");
+    u(0x11223344, &mut b);
+    u(3, &mut b);
+    for f in [0.0f32, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0] {
+        b.extend(f.to_le_bytes());
+    }
+    u(3, &mut b);
+    for i in [0u32, 1, 2] {
+        b.extend(i.to_le_bytes());
+    }
+    let parts = read_bake(&b).unwrap();
+    assert_eq!(parts, vec![Baked { path: "Trees/Tree".into(), color: 0x11223344, verts: vec![[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], indices: vec![0, 1, 2] }]);
+    assert!(read_bake(&b[..b.len() - 2]).is_err());
+    assert!(read_bake(b"nope").is_err());
+}

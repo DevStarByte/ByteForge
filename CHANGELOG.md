@@ -3,6 +3,19 @@
 What changed in each version of ByteForge. Versions before 1.0 are betas, published as pre-releases
 on the [Releases](https://github.com/DevStarByte/ByteForge/releases) page.
 
+## 1.17.0
+
+- The Godot scene designer has a real 3D view (the new "3D" mode, the default for 3D scenes): the scene from an
+  orbit camera, solid and shaded, on a ground grid. Drag empty space to orbit, the right or middle button (or
+  Shift) to pan, the wheel to zoom, F to frame. Click a node to select it (lights, markers and other nodes without
+  geometry show as markers); drag it over the ground, or drag an arrow of its gizmo to move it along X, Y or Z
+  (Snap rounds to 25 cm); the arrow keys move it the way the camera faces.
+- With Godot module 0.5.0, Godot itself loads the scene in the background and hands back everything its scripts
+  and imported models build, so scenes made in code show as they do in the game. Until then, and for nodes added
+  since, the view draws what the file describes (primitive meshes, CSG and collision shapes). Moving a node moves
+  its meshes at once; Godot builds the scene again a moment after the text changes (a C# project is built first
+  when a script changed).
+
 ## 1.16.1
 
 - The Godot scene designer comes with the Godot module (0.4.0 or later from the Modules view) instead of being

@@ -24,11 +24,15 @@ use crate::explorer::DraggedEntry;
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme::Theme;
 
+mod view3d;
+
 pub enum GodotEvent {
     /// F7: the scene's text (at this 0-based line).
     ViewCode { line: Option<usize> },
     /// Open a file of the project (a script, an instanced scene).
     Open(PathBuf),
+    /// The 3D view wants Godot to build this copy of the scene (the module's `godotBake`).
+    Bake(PathBuf),
 }
 
 /// A node dragged in the scene tree.
@@ -51,6 +55,11 @@ enum DragKind {
     Resize { node: usize, hx: i8, hy: i8, scene: Rc<Scene>, base: Rc<SceneLayout> },
     /// Panning the canvas from this offset.
     Pan { from: (f32, f32) },
+    /// The 3D view: turning the camera from this angle, sliding it from this target, moving a node (along an
+    /// axis of the gizmo, else over the ground).
+    Orbit { yaw: f32, pitch: f32 },
+    Pan3 { target: [f32; 3] },
+    Move3 { node: usize, axis: Option<usize>, origin: [f32; 3], scene: Rc<Scene>, base: Rc<SceneLayout> },
 }
 
 struct Drag {
@@ -120,6 +129,15 @@ pub struct GodotDesigner {
     message: Option<(String, bool)>,
     focus: FocusHandle,
     _subs: Vec<Subscription>,
+    /// The 3D view's camera, last picture, and Godot's bake of the scene (with the text it was asked for).
+    cam: gd::Camera,
+    view3: Rc<RefCell<view3d::Cache>>,
+    baked: Option<Rc<Vec<gd::Baked>>>,
+    bake_text: String,
+    bake_task: Option<gpui::Task<()>>,
+    bake_status: Option<(String, bool)>,
+    /// What the layout was made from (the scene's address, the mode): it's made again only when they change.
+    layout_key: Option<(usize, Mode)>,
 }
 
 impl EventEmitter<GodotEvent> for GodotDesigner {}
@@ -196,13 +214,21 @@ impl GodotDesigner {
             message: None,
             focus: cx.focus_handle(),
             _subs: subs,
+            cam: gd::Camera::default(),
+            view3: Rc::new(RefCell::new(view3d::Cache::default())),
+            baked: None,
+            bake_text: String::new(),
+            bake_task: None,
+            bake_status: None,
+            layout_key: None,
         };
         this.reload(cx);
         // A 3D scene opens in the top view.
         if let Some(s) = this.scene.clone()
             && gd::family(&this.class_of(&s, 0)) == Family::Node3D
         {
-            this.mode = Mode::ThreeD(View3::Top);
+            this.mode = Mode::Perspective;
+            this.load_old_bake();
         }
         this
     }
@@ -226,6 +252,25 @@ impl GodotDesigner {
     pub fn window_point(&self, x: f32, y: f32) -> Option<Point<Pixels>> {
         let b = self.canvas.get()?;
         Some(b.origin + gpui::point(px(x * self.zoom + self.offset.0), px(y * self.zoom + self.offset.1)))
+    }
+
+    /// Where a world point shows in the 3D view, in the window.
+    #[cfg(test)]
+    pub fn window_point3(&self, p: [f32; 3]) -> Option<Point<Pixels>> {
+        let b = self.canvas.get()?;
+        let (x, y, _) = self.cam.project(p, f32::from(b.size.width), f32::from(b.size.height))?;
+        Some(b.origin + gpui::point(px(x), px(y)))
+    }
+
+    #[cfg(test)]
+    pub fn bake_status(&self) -> Option<&str> {
+        self.bake_status.as_ref().map(|(m, _)| m.as_str())
+    }
+
+    #[cfg(test)]
+    pub fn set_baked(&mut self, parts: Vec<gd::Baked>, cx: &mut Context<Self>) {
+        self.baked = Some(Rc::new(parts));
+        cx.notify();
     }
 
     #[cfg(test)]
@@ -438,11 +483,19 @@ impl GodotDesigner {
 
     /// Where a node dropped at a canvas point goes in its parent (a position), when the views agree.
     fn place_props(&self, scene: &Scene, parent: usize, family: Family, x: f32, y: f32) -> Option<Vec<(String, String)>> {
+        if self.mode == Mode::Perspective {
+            return (family == Family::Node3D).then(|| self.ground3(x, y)).flatten().and_then(|w| gd::local_point3(&self.layout, scene, parent, w));
+        }
         let fits = matches!((self.mode, family), (Mode::TwoD, Family::Node2D) | (Mode::ThreeD(_), Family::Node3D));
         if !fits {
             return None;
         }
         gd::local_point(&self.layout, scene, parent, self.mode, x, y)
+    }
+
+    /// The node at a canvas point.
+    fn hit_at(&self, x: f32, y: f32) -> Option<usize> {
+        if self.mode == Mode::Perspective { self.pick3(x, y) } else { self.layout.hit(x, y, 6.0 / self.zoom) }
     }
 
     /// A file dropped from the explorer at a canvas point (`None`: on a tree row, `onto` that node).
@@ -453,7 +506,7 @@ impl GodotDesigner {
             return;
         };
         let ext = file.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-        let target = onto.or_else(|| at.and_then(|(x, y)| self.layout.hit(x, y, 6.0 / self.zoom)));
+        let target = onto.or_else(|| at.and_then(|(x, y)| self.hit_at(x, y)));
         match ext.as_str() {
             "tscn" | "scn" => {
                 if let Some(n) = onto {
@@ -474,7 +527,7 @@ impl GodotDesigner {
                 let (class, family) = match self.mode {
                     Mode::TwoD if gd::family(&self.class_of(&scene, parent)) == Family::Control => ("TextureRect", Family::Control),
                     Mode::TwoD => ("Sprite2D", Family::Node2D),
-                    Mode::ThreeD(_) => ("Sprite3D", Family::Node3D),
+                    Mode::ThreeD(_) | Mode::Perspective => ("Sprite3D", Family::Node3D),
                 };
                 let pos = at.and_then(|(x, y)| self.place_props(&scene, parent, family, x, y)).unwrap_or_default();
                 let stem = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| class.to_owned());
@@ -512,6 +565,9 @@ impl GodotDesigner {
 
     /// Arrow keys: the node moves by a canvas unit (8 with Ctrl).
     fn nudge(&mut self, dx: f32, dy: f32, cx: &mut Context<Self>) {
+        if self.mode == Mode::Perspective {
+            return self.nudge3(dx, dy, cx);
+        }
         let Some(node) = self.selected() else { return };
         let (layout, mode) = (self.layout.clone(), self.mode);
         self.change(cx, |s| {
@@ -523,6 +579,9 @@ impl GodotDesigner {
 
     /// Zooms and scrolls so the scene (or the selection, with `selection`) fills the canvas.
     fn frame(&mut self, selection: bool) {
+        if self.mode == Mode::Perspective {
+            return self.frame3(selection);
+        }
         let Some(b) = self.canvas.get() else {
             self.fit_pending = true;
             return;
@@ -554,8 +613,12 @@ impl GodotDesigner {
 
     // ───────────── the canvas's mouse ─────────────
 
+    /// A window point on the canvas: in canvas units, or (the 3D view) pixels from its corner.
     fn to_canvas(&self, p: Point<Pixels>) -> Option<(f32, f32)> {
         let b = self.canvas.get()?;
+        if self.mode == Mode::Perspective {
+            return Some((f32::from(p.x - b.origin.x), f32::from(p.y - b.origin.y)));
+        }
         Some(((f32::from(p.x - b.origin.x) - self.offset.0) / self.zoom, (f32::from(p.y - b.origin.y) - self.offset.1) / self.zoom))
     }
 
@@ -587,6 +650,9 @@ impl GodotDesigner {
         self.dropdown = None;
         self.picker = None;
         let start = (f32::from(event.position.x), f32::from(event.position.y));
+        if self.mode == Mode::Perspective {
+            return self.mouse_down3(event, start, cx);
+        }
         if event.button != MouseButton::Left {
             self.drag = Some(Drag { kind: DragKind::Pan { from: self.offset }, start, moved: false });
             return;
@@ -622,12 +688,12 @@ impl GodotDesigner {
     fn drag_changes(&self, kind: &DragKind, dx: f32, dy: f32) -> Option<(usize, Result<Changes, String>)> {
         let step = match self.mode {
             Mode::TwoD => 8.0,
-            Mode::ThreeD(_) => gd::UNITS_PER_METER / 4.0,
+            Mode::ThreeD(_) | Mode::Perspective => gd::UNITS_PER_METER / 4.0,
         };
         match kind {
             DragKind::Move { node, scene, base } => Some((*node, gd::move_changes(scene, base, *node, self.mode, dx, dy, self.snap.then_some(step)))),
             DragKind::Resize { node, hx, hy, scene, base } => Some((*node, Ok(gd::resize_changes(scene, base, *node, *hx, *hy, dx, dy)))),
-            DragKind::Pan { .. } => None,
+            _ => None,
         }
     }
 
@@ -643,6 +709,9 @@ impl GodotDesigner {
         }
         if !drag.moved {
             return;
+        }
+        if self.mode == Mode::Perspective {
+            return self.mouse_move3(now, cx);
         }
         if let DragKind::Pan { from } = drag.kind {
             self.offset = (from.0 + dx, from.1 + dy);
@@ -664,6 +733,9 @@ impl GodotDesigner {
 
     fn on_mouse_up(&mut self, event: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
         let Some(drag) = self.drag.take() else { return };
+        if self.mode == Mode::Perspective {
+            return self.mouse_up3(drag, (f32::from(event.position.x), f32::from(event.position.y)), cx);
+        }
         self.preview = None;
         if !drag.moved {
             cx.notify();
@@ -686,6 +758,11 @@ impl GodotDesigner {
     fn on_scroll(&mut self, event: &ScrollWheelEvent, _: &mut Window, cx: &mut Context<Self>) {
         let d = event.delta.pixel_delta(px(20.));
         let (dx, dy) = (f32::from(d.x), f32::from(d.y));
+        if self.mode == Mode::Perspective {
+            self.zoom3(dy, cx);
+            cx.stop_propagation();
+            return;
+        }
         if event.modifiers.secondary() || event.modifiers.control {
             // Zoom around the mouse.
             let Some(b) = self.canvas.get() else { return };
@@ -702,6 +779,9 @@ impl GodotDesigner {
     }
 
     fn zoom_by(&mut self, factor: f32, cx: &mut Context<Self>) {
+        if self.mode == Mode::Perspective {
+            return self.zoom3(if factor > 1.0 { 100.0 } else { -100.0 }, cx);
+        }
         let Some(b) = self.canvas.get() else { return };
         let (mx, my) = (f32::from(b.size.width) / 2.0, f32::from(b.size.height) / 2.0);
         let zoom = (self.zoom * factor).clamp(0.02, 16.0);
@@ -1026,6 +1106,11 @@ fn to_godot(kind: Kind, text: &str) -> Result<Option<String>, String> {
 impl GodotDesigner {
     fn compute_layout(&mut self, window: &Window, cx: &App) {
         let Some(scene) = self.preview.clone().or_else(|| self.scene.clone()) else { return };
+        let key = (Rc::as_ptr(&scene) as usize, self.mode);
+        if self.layout_key == Some(key) {
+            return;
+        }
+        self.layout_key = Some(key);
         let text_system = window.text_system().clone();
         let family = Theme::global(cx).ui_font.clone();
         let measure = move |s: &str, size: f32| -> f32 {
@@ -1067,6 +1152,9 @@ impl GodotDesigner {
                 // The canvas gets its size when it's painted: frame the scene on the next frame.
                 cx.on_next_frame(window, |_, _, cx| cx.notify());
             }
+        }
+        if self.mode == Mode::Perspective {
+            return self.render_view3d(cx);
         }
         let z = self.zoom;
         let off = self.offset;
@@ -1601,6 +1689,11 @@ impl Render for GodotDesigner {
         let active = t.c("list.activeSelectionBackground");
         let has_scene = self.scene.is_some();
         let mode = self.mode;
+        if mode == Mode::Perspective {
+            self.maybe_bake(cx);
+        }
+        let persp = mode == Mode::Perspective;
+        let bake_status = persp.then(|| self.bake_status.clone()).flatten();
         let button = |id: &'static str, label: SharedString| div().id(id).debug_selector(move || id.into()).px(px(6.)).py(px(1.)).rounded(px(4.)).cursor_pointer().hover(move |s| s.bg(hover)).child(label);
         let choice = |id: &'static str, label: &'static str, on: bool| button(id, label.into()).when(on, |d| d.bg(active));
         let toolbar = div()
@@ -1617,17 +1710,32 @@ impl Render for GodotDesigner {
             .text_color(fg)
             .child(div().whitespace_nowrap().mr_2().child(format!("{} [Scene]", file_name(&self.path))))
             .child(choice("godot-mode-2d", "2D", mode == Mode::TwoD).on_click(cx.listener(|this, _, _, cx| this.set_mode(Mode::TwoD, cx))))
-            .child(choice("godot-mode-top", "3D Top", mode == Mode::ThreeD(View3::Top)).on_click(cx.listener(|this, _, _, cx| this.set_mode(Mode::ThreeD(View3::Top), cx))))
+            .child(choice("godot-mode-3d", "3D", persp).tooltip(crate::workbench::tooltip("The scene in 3D, with a camera")).on_click(cx.listener(|this, _, _, cx| this.set_mode(Mode::Perspective, cx))))
+            .child(choice("godot-mode-top", "Top", mode == Mode::ThreeD(View3::Top)).on_click(cx.listener(|this, _, _, cx| this.set_mode(Mode::ThreeD(View3::Top), cx))))
             .child(choice("godot-mode-front", "Front", mode == Mode::ThreeD(View3::Front)).on_click(cx.listener(|this, _, _, cx| this.set_mode(Mode::ThreeD(View3::Front), cx))))
             .child(choice("godot-mode-side", "Side", mode == Mode::ThreeD(View3::Side)).on_click(cx.listener(|this, _, _, cx| this.set_mode(Mode::ThreeD(View3::Side), cx))))
             .child(div().flex_1())
-            .child(div().text_color(muted).whitespace_nowrap().child("Wheel: scroll · Ctrl+wheel: zoom · drag empty space: pan · F: frame"))
+            .child(div().text_color(muted).whitespace_nowrap().child(if persp {
+                "Drag: orbit · right-drag or Shift: pan · wheel: zoom · F: frame"
+            } else {
+                "Wheel: scroll · Ctrl+wheel: zoom · drag empty space: pan · F: frame"
+            }))
+            .children(bake_status.map(|(text, error)| {
+                let short = if error { "Godot: couldn't build".to_owned() } else { text.clone() };
+                div()
+                    .id("godot-bake-status")
+                    .ml_2()
+                    .whitespace_nowrap()
+                    .text_color(if error { t.c_or("errorForeground", 0xf14c4cff) } else { muted })
+                    .child(short)
+                    .tooltip(crate::workbench::tooltip(text))
+            }))
             .child(choice("godot-snap", "Snap", self.snap).tooltip(crate::workbench::tooltip("Snap moves to 8 px (2D) or 25 cm (3D)")).on_click(cx.listener(|this, _, _, cx| {
                 this.snap = !this.snap;
                 cx.notify();
             })))
             .child(button("godot-zoom-out", "−".into()).on_click(cx.listener(|this, _, _, cx| this.zoom_by(1.0 / 1.25, cx))))
-            .child(button("godot-zoom-reset", format!("{}%", (self.zoom * 100.0).round()).into()).on_click(cx.listener(|this, _, _, cx| {
+            .child(button("godot-zoom-reset", if persp { "Frame".into() } else { format!("{}%", (self.zoom * 100.0).round()).into() }).on_click(cx.listener(|this, _, _, cx| {
                 this.frame(false);
                 cx.notify();
             })))

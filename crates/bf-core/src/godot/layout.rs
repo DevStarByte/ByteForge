@@ -23,6 +23,22 @@ pub enum View3 {
 pub enum Mode {
     TwoD,
     ThreeD(View3),
+    /// The 3D view with a camera: the layout gives each node's transform and its solid geometry ([`Part`]).
+    Perspective,
+}
+
+/// A node's solid geometry for the 3D view, in the coordinates of `node`: the node of the scene file it belongs
+/// to (an instanced scene's insides belong to the instance), so it moves with that node.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Part {
+    pub node: usize,
+    /// 0xRRGGBBAA.
+    pub color: u32,
+    pub verts: Vec<[f32; 3]>,
+    /// Triangles (three per), into `verts`; empty: `verts` are the triangles.
+    pub indices: Vec<u32>,
+    /// Drawn as lines (collision shapes).
+    pub wire: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -142,6 +158,10 @@ pub struct SceneLayout {
     pub frames: HashMap<usize, Frame>,
     /// Where the nodes are, together.
     pub extent: Option<Rect>,
+    /// [`Mode::Perspective`]: the solid geometry.
+    pub parts: Vec<Part>,
+    /// The global transform of every 3D node of the scene file.
+    pub globals: HashMap<usize, M34>,
 }
 
 impl SceneLayout {
@@ -748,9 +768,12 @@ impl Walker<'_, '_> {
                 let g = p.then(&local3(&s));
                 if !inner {
                     self.out.frames.insert(owner, Frame::Three(p));
+                    self.out.globals.insert(owner, g);
                 }
-                if let Mode::ThreeD(view) = self.mode {
-                    self.draw3d(&s, &class, &g, view, &mut drawn);
+                match self.mode {
+                    Mode::ThreeD(view) => self.draw3d(&s, &class, &g, view, &mut drawn),
+                    Mode::Perspective => self.solid3d(&s, &class, &g, owner),
+                    Mode::TwoD => {}
                 }
                 next.xf3 = Some(g);
             }
@@ -1170,6 +1193,172 @@ impl Walker<'_, '_> {
         d.depth = pts.iter().map(|p| project(view, g.apply(*p)).2).fold(f32::MIN, f32::max);
         d.shapes.push(Shape { rings: vec![hull(flat)], closed: true, fill: Some(colors.0), stroke: Some(colors.1) });
     }
+}
+
+impl Walker<'_, '_> {
+    /// The node's solid geometry ([`Mode::Perspective`]), relative to the node it belongs to.
+    fn solid3d(&mut self, s: &Src, class: &str, g: &M34, owner: usize) {
+        let own = |k: &str| s.get(k).map(|(v, _)| v);
+        let (mesh, color, wire) = match class {
+            "MeshInstance3D" => {
+                let Some((mesh, scene)) = s.sub("mesh") else { return };
+                let kind = mesh.attr("type").unwrap_or_default();
+                let material = s
+                    .sub("material_override")
+                    .or_else(|| s.sub("surface_material_override/0"))
+                    .map(|(m, _)| m)
+                    .or_else(|| mesh.value("material").and_then(|v| v.resource().filter(|r| !r.0).and_then(|r| scene.sub_resource(r.1))));
+                (solid(&kind, &|k| mesh.value(k)), material.and_then(albedo).unwrap_or(SOLID_DEFAULT), false)
+            }
+            "CSGBox3D" | "CSGSphere3D" | "CSGCylinder3D" | "CSGTorus3D" => (solid(class, &own), s.sub("material").and_then(|(m, _)| albedo(m)).unwrap_or(SOLID_DEFAULT), false),
+            "CollisionShape3D" => {
+                let Some((shape, _)) = s.sub("shape") else { return };
+                (solid(&shape.attr("type").unwrap_or_default(), &|k| shape.value(k)), 0x00b4e0ff, true)
+            }
+            _ => return,
+        };
+        let Some((verts, indices)) = mesh else { return };
+        let to_owner = self.out.globals.get(&owner).copied().unwrap_or(M34::IDENTITY);
+        let verts = verts.into_iter().map(|v| to_owner.unapply(g.apply(v))).collect();
+        self.out.parts.push(Part { node: owner, color, verts, indices, wire });
+    }
+}
+
+/// Godot's gray for a mesh without a material.
+const SOLID_DEFAULT: u32 = 0xb8bec8ff;
+
+/// A material's color: a StandardMaterial3D's albedo, or a ShaderMaterial's albedo / color parameter.
+fn albedo(m: &Section) -> Option<u32> {
+    ["albedo_color", "shader_parameter/albedo", "shader_parameter/albedo_color", "shader_parameter/color", "shader_parameter/base_color"]
+        .iter()
+        .find_map(|k| m.value(k).and_then(|v| super::color_rgba(&v)))
+}
+
+type Mesh3 = (Vec<[f32; 3]>, Vec<u32>);
+
+/// A primitive's triangles as Godot builds it (its sizes from `get`, Godot's defaults otherwise): primitive
+/// meshes, CSG shapes and collision shapes.
+pub fn solid(kind: &str, get: &dyn Fn(&str) -> Option<Value>) -> Option<Mesh3> {
+    use std::f32::consts::{FRAC_PI_2, PI, TAU};
+    let n = |k: &str, d: f32| get(k).and_then(|v| v.num()).map_or(d, |v| v as f32);
+    let v = |k: &str, d: &[f32]| get(k).and_then(|v| v.nums()).filter(|n| n.len() >= d.len()).map_or(d.to_vec(), |n| n.iter().map(|x| *x as f32).collect());
+    let sphere = |r: f32, h: f32| {
+        let p: Vec<(f32, f32)> = (0..=12).map(|i| (i as f32 / 12.0 * PI).sin_cos()).map(|(s, c)| (r * s, -h / 2.0 * c)).collect();
+        lathe(&p, 24, false)
+    };
+    let cylinder = |rb: f32, rt: f32, h: f32| lathe(&[(0.0, -h / 2.0), (rb, -h / 2.0), (rt, h / 2.0), (0.0, h / 2.0)], 24, false);
+    let capsule = |r: f32, h: f32| {
+        let half = (h / 2.0 - r).max(0.0);
+        let quarter = |i: i32| (i as f32 / 6.0 * FRAC_PI_2).sin_cos();
+        let mut p: Vec<(f32, f32)> = (0..=6).map(quarter).map(|(s, c)| (r * s, -half - r * c)).collect();
+        p.extend((0..=6).map(quarter).map(|(s, c)| (r * c, half + r * s)));
+        lathe(&p, 24, false)
+    };
+    let torus = |inner: f32, outer: f32| {
+        let (c, rr) = ((inner + outer) / 2.0, (outer - inner).abs() / 2.0);
+        let p: Vec<(f32, f32)> = (0..12).map(|i| (i as f32 / 12.0 * TAU).sin_cos()).map(|(s, co)| (c + rr * co, rr * s)).collect();
+        lathe(&p, 24, true)
+    };
+    Some(match kind {
+        "BoxMesh" | "CSGBox3D" | "BoxShape3D" => {
+            let s = v("size", &[1.0, 1.0, 1.0]);
+            cuboid(s[0], s[1], s[2])
+        }
+        "PlaneMesh" => {
+            let s = v("size", &[2.0, 2.0]);
+            let (x, y) = (s[0] / 2.0, s[1] / 2.0);
+            let verts = match n("orientation", 1.0) as i32 {
+                0 => vec![[0.0, -y, -x], [0.0, -y, x], [0.0, y, x], [0.0, y, -x]],
+                2 => vec![[-x, -y, 0.0], [x, -y, 0.0], [x, y, 0.0], [-x, y, 0.0]],
+                _ => vec![[-x, 0.0, -y], [x, 0.0, -y], [x, 0.0, y], [-x, 0.0, y]],
+            };
+            (verts, vec![0, 1, 2, 0, 2, 3])
+        }
+        "QuadMesh" => {
+            let s = v("size", &[1.0, 1.0]);
+            let (x, y) = (s[0] / 2.0, s[1] / 2.0);
+            (vec![[-x, -y, 0.0], [x, -y, 0.0], [x, y, 0.0], [-x, y, 0.0]], vec![0, 1, 2, 0, 2, 3])
+        }
+        "SphereMesh" => sphere(n("radius", 0.5), n("height", 1.0)),
+        "CSGSphere3D" | "SphereShape3D" => {
+            let r = n("radius", 0.5);
+            sphere(r, 2.0 * r)
+        }
+        "CylinderMesh" => cylinder(n("bottom_radius", 0.5), n("top_radius", 0.5), n("height", 2.0)),
+        "CSGCylinder3D" => {
+            let r = n("radius", 0.5);
+            let cone = matches!(get("cone"), Some(Value::Bool(true)));
+            cylinder(r, if cone { 0.0 } else { r }, n("height", 2.0))
+        }
+        "CylinderShape3D" => {
+            let r = n("radius", 0.5);
+            cylinder(r, r, n("height", 2.0))
+        }
+        "CapsuleMesh" | "CapsuleShape3D" => capsule(n("radius", 0.5), n("height", 2.0)),
+        "TorusMesh" | "CSGTorus3D" => torus(n("inner_radius", 0.5), n("outer_radius", 1.0)),
+        "PrismMesh" => {
+            let s = v("size", &[1.0, 1.0, 1.0]);
+            let (x, y, z) = (s[0] / 2.0, s[1] / 2.0, s[2] / 2.0);
+            let apex = -x + n("left_to_right", 0.5) * s[0];
+            let verts = vec![[-x, -y, z], [x, -y, z], [apex, y, z], [-x, -y, -z], [x, -y, -z], [apex, y, -z]];
+            (verts, vec![0, 1, 2, 5, 4, 3, 0, 3, 4, 0, 4, 1, 1, 4, 5, 1, 5, 2, 2, 5, 3, 2, 3, 0])
+        }
+        _ => return None,
+    })
+}
+
+fn cuboid(sx: f32, sy: f32, sz: f32) -> Mesh3 {
+    let (x, y, z) = (sx / 2.0, sy / 2.0, sz / 2.0);
+    let verts = vec![[-x, -y, -z], [x, -y, -z], [x, y, -z], [-x, y, -z], [-x, -y, z], [x, -y, z], [x, y, z], [-x, y, z]];
+    let faces = [[0, 1, 2, 3], [5, 4, 7, 6], [4, 0, 3, 7], [1, 5, 6, 2], [3, 2, 6, 7], [4, 5, 1, 0]];
+    (verts, faces.iter().flat_map(|f| [f[0], f[1], f[2], f[0], f[2], f[3]]).collect())
+}
+
+/// A profile of (radius, height) points turned around the Y axis in `seg` steps; `closed`: the last point joins
+/// the first.
+fn lathe(profile: &[(f32, f32)], seg: usize, closed: bool) -> Mesh3 {
+    let mut verts = Vec::with_capacity(profile.len() * seg);
+    for &(r, y) in profile {
+        for i in 0..seg {
+            let (s, c) = (i as f32 / seg as f32 * std::f32::consts::TAU).sin_cos();
+            verts.push([r * c, y, r * s]);
+        }
+    }
+    let rows = if closed { profile.len() } else { profile.len().saturating_sub(1) };
+    let mut indices = Vec::with_capacity(rows * seg * 6);
+    for j in 0..rows {
+        let (a, b) = (j * seg, (j + 1) % profile.len() * seg);
+        for i in 0..seg {
+            let k = (i + 1) % seg;
+            indices.extend([a + i, b + i, b + k, a + i, b + k, a + k].map(|x| x as u32));
+        }
+    }
+    (verts, indices)
+}
+
+/// A node's global transform (3D nodes of the scene file).
+pub fn global3(lay: &SceneLayout, node: usize) -> Option<M34> {
+    lay.globals.get(&node).copied()
+}
+
+/// The property change that moves a 3D node by `delta` (world meters); `snap`: round its position to steps of
+/// this many meters.
+pub fn move3d_changes(scene: &Scene, lay: &SceneLayout, node: usize, delta: [f32; 3], snap: Option<f32>) -> Vec<(String, Option<String>)> {
+    let Some(Frame::Three(parent)) = lay.frames.get(&node).copied() else { return Vec::new() };
+    let step = snap.filter(|s| *s > 0.0).map(|s| (s * UNITS_PER_METER) as f64);
+    let snap_to = |v: f64| step.map_or(v, |s| (v / s).round() * s);
+    vec![move_3d(scene, node, parent.unapply_vector(delta), &snap_to)]
+}
+
+/// A world point in a parent node's own coordinates (for placing a new child there in the 3D view).
+pub fn local_point3(lay: &SceneLayout, scene: &Scene, parent: usize, world: [f32; 3]) -> Option<Vec<(String, String)>> {
+    let p = match lay.globals.get(&parent) {
+        Some(g) => *g,
+        None if family(scene.nodes[parent].ty.as_deref().unwrap_or("Node")) == Family::Node => M34::IDENTITY,
+        None => return None,
+    };
+    let l = p.unapply(world);
+    Some(vec![("position".into(), fmt_vec3(l[0] as f64, l[1] as f64, l[2] as f64))])
 }
 
 fn sphere_points(r: f32) -> Vec<[f32; 3]> {
