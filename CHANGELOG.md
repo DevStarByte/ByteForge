@@ -3,6 +3,19 @@
 What changed in each version of ByteForge. Versions before 1.0 are betas, published as pre-releases
 on the [Releases](https://github.com/DevStarByte/ByteForge/releases) page.
 
+## 1.16.0
+
+- Godot scene designer: View Designer (Shift+F7, or the button on the tab) on a `.tscn` shows the scene with its
+  node tree, the canvas and an inspector. 2D scenes and UI are drawn as Godot places them (transforms, anchors
+  and offsets, box, grid, margin and center containers, sprites, collision shapes, polygons, lines, cameras,
+  tile map layers); 3D scenes from the top, the front or the side (meshes, CSG and collision shapes as outlines,
+  other nodes as markers). Instanced scenes are drawn with their content. Add nodes (Godot's classes or any class
+  name), instance scenes, duplicate, copy and paste, rename (F2), delete, reorder and reparent (drag in the tree),
+  hide and show; drag nodes on the canvas to move them (Controls also resize; Snap rounds to 8 px or 25 cm), nudge
+  them with the arrow keys, and edit their properties in the inspector, a script's exported ones included. Drag a
+  scene, a picture or a script from the explorer to instance it, show it as a sprite or attach it. Every change is
+  a small edit of the file, and typing in the text shows in the designer at once.
+
 ## 1.15.0
 
 - Images (PNG, JPEG, GIF, BMP, WebP, ICO, TIFF) open in the editor as a picture, scaled down to fit the tab,

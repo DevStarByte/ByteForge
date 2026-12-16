@@ -47,6 +47,13 @@ pub struct DraggedEntry {
     count: usize,
 }
 
+impl DraggedEntry {
+    /// The file or folder being dragged.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
 impl Render for DraggedEntry {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = Theme::global(cx);

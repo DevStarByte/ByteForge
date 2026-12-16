@@ -79,6 +79,13 @@ live, and modules written in any language can extend it.
   the arrow keys, copy and paste them as XAML, set properties and hook events (double-click a control: its handler
   in the `.axaml.cs`). Every change is a small edit of the XAML, comments and formatting kept, and typing in the
   XAML shows in the designer at once (the code's caret selects the element it is on)
+- **Godot scene designer:** View Designer (Shift+F7, or the button on the tab) on a `.tscn` shows the scene with
+  its node tree, the canvas and an inspector: 2D scenes and UI as Godot places them (anchors, offsets and
+  containers included), 3D scenes from the top, the front or the side, instanced scenes with their content. Add
+  nodes or instance scenes, duplicate, copy, paste, rename, delete and reparent them (drag in the tree), move them
+  on the canvas (Controls also resize), and edit their properties, a script's exported ones too; drop scenes,
+  pictures and scripts from the explorer onto it. Every change is a small edit of the `.tscn`, the rest of the file
+  kept as Godot wrote it, and typing in the text shows in the designer at once
 - **Razor preview:** Ctrl+Shift+V (or the eye button on the tab) on a `.razor` component shows the page as a
   browser would draw it, next to its source or in its place, with the app's own stylesheets (Bootstrap and app.css
   from wwwroot, each component's `.razor.css`), inside its layout (`MainLayout` with its nav menu) or alone, at
@@ -231,6 +238,10 @@ themes and modules in that folder (to try a theme or a build without touching yo
   are set up in code (not in the `.resx` files).
 - The Avalonia designer draws controls itself, in the Fluent theme's sizes and colors: styles, resources, control
   templates and bindings aren't applied (a binding shows as written), and custom controls show as a named box.
+- The Godot scene designer draws scenes itself, without running Godot: 3D nodes are outlines seen from one side
+  (imported models, and geometry made by scripts at run time, show as markers), themes and styles aren't applied
+  to UI, rotated Controls are drawn unrotated, and split containers are shown halved. A node keeps its local
+  position when it's reparented, and copies pasted from another scene keep only that scene's external resources.
 - The Razor preview draws the page itself, without running the app: no JavaScript, and an expression shows its
   value only when it comes from a literal (`int count = 0;`, a parameter given as text); others show as code. Each
   branch of an `@if` and a single pass of a `@foreach` are drawn. Components from libraries show as a labeled

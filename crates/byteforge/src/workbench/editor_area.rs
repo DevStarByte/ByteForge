@@ -132,6 +132,7 @@ impl Workbench {
             Some(Page::Resx(view)) => view.into_any_element(),
             Some(Page::Designer(designer)) => designer.into_any_element(),
             Some(Page::Axaml(designer)) => designer.into_any_element(),
+            Some(Page::Godot(designer)) => designer.into_any_element(),
             None => editor.into_any_element(),
         }
     }

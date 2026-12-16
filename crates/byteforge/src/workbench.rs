@@ -2,6 +2,7 @@
 
 mod assistant;
 mod axaml;
+mod godot;
 mod bars;
 mod benchmarks;
 mod debug;
@@ -124,6 +125,8 @@ enum Page {
     Designer(Entity<crate::form_designer::FormDesigner>),
     /// The Avalonia designer of an `.axaml` view (the tab's editor holds the view).
     Axaml(Entity<crate::axaml_designer::AxamlDesigner>),
+    /// The Godot scene designer of a `.tscn` (the tab's editor holds the scene).
+    Godot(Entity<crate::godot_designer::GodotDesigner>),
 }
 
 impl Tab {

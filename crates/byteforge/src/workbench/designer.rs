@@ -10,7 +10,7 @@ impl Workbench {
     /// Whether a file is a form or user control the designer can open: `Form1.cs` next to a
     /// `Form1.Designer.cs` with InitializeComponent (looked up once per path).
     pub(super) fn is_designable(&mut self, path: &Path) -> bool {
-        if crate::axaml_designer::is_axaml(path) {
+        if crate::axaml_designer::is_axaml(path) || bf_core::godot::is_scene(path) {
             return true;
         }
         if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("cs")) {
@@ -27,18 +27,21 @@ impl Workbench {
     /// "View Designer": the designer of the current file's form.
     pub(super) fn open_form_designer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(ix) = self.active else {
-            self.log("View Designer: open a form's .cs file or an .axaml view first.");
+            self.log("View Designer: open a form's .cs file, an .axaml view or a Godot scene (.tscn) first.");
             return;
         };
-        if matches!(self.tabs[ix].page, Some(Page::Designer(_) | Page::Axaml(_))) {
+        if matches!(self.tabs[ix].page, Some(Page::Designer(_) | Page::Axaml(_) | Page::Godot(_))) {
             return;
         }
         let Some(path) = self.tabs[ix].path.clone().filter(|_| self.tabs[ix].is_document()) else {
-            self.log("View Designer: open a form's .cs file or an .axaml view first.");
+            self.log("View Designer: open a form's .cs file, an .axaml view or a Godot scene (.tscn) first.");
             return;
         };
         if crate::axaml_designer::is_axaml(&path) {
             return self.open_axaml_designer(path, window, cx);
+        }
+        if bf_core::godot::is_scene(&path) {
+            return self.open_godot_designer(path, window, cx);
         }
         self.open_designer_for(path, window, cx);
     }
@@ -97,6 +100,7 @@ impl Workbench {
         let code = self.active.and_then(|ix| match &self.tabs[ix].page {
             Some(Page::Designer(d)) => Some(d.read(cx).code_path.clone()),
             Some(Page::Axaml(d)) => Some(d.read(cx).path.clone()),
+            Some(Page::Godot(d)) => Some(d.read(cx).path.clone()),
             _ => None,
         });
         match code {
